@@ -8,9 +8,10 @@ import {
   type SetInput,
   type SetInputFailure,
   type SetInputField,
+  weightHint,
 } from '../domain/index.ts'
 import { SetEditor } from './SetEditor.tsx'
-import { failureText, setInputClass as input, toNumber } from './setInputShared.ts'
+import { changeDraft, draftToSetInput, draftWeight, failureText, setInputClass as input, type SetDraft } from './setDraft.ts'
 import { NotSavedMarker } from './saveStatus.tsx'
 import { iconButton } from './splitShared.tsx'
 
@@ -63,16 +64,6 @@ function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {
   )
 }
 
-/** The entry row's fields as typed. */
-type Draft = { weight: string; reps: string; rpe: string; isWarmup: boolean }
-
-/** "per dumbbell" / "added load": how the weight is logged for this equipment. */
-function weightHint(equipment: string | null): string | null {
-  if (equipment === 'dumbbell') return 'per dumbbell'
-  if (equipment === 'body only') return 'added load'
-  return null
-}
-
 /** One exercise of the open workout: header, target hint, logged sets (tap to edit) and the set entry row. */
 export function WorkoutExerciseCard({
   item,
@@ -90,7 +81,7 @@ export function WorkoutExerciseCard({
   item: WorkoutExercise
   /** Last time and Heaviest ever; null while loading. */
   history?: ExerciseHistoryLines | null
-  onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
+  onLogSet: (input: SetInput) => LogSetResult
   onEditSet: (setId: string, input: SetInput) => EditSetResult
   onDeleteSet: (setId: string) => void
   /** Whether an item's write keeps failing (shows the "not saved" marker). */
@@ -106,7 +97,7 @@ export function WorkoutExerciseCard({
   // Removing an exercise with logged sets asks first (inline, under the header).
   const [confirmingRemove, setConfirmingRemove] = useState(false)
   // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [draft, setDraft] = useState<SetDraft | null>(null)
   const [failures, setFailures] = useState<SetInputFailure[]>([])
 
   const prefill = prefillSet({
@@ -114,7 +105,7 @@ export function WorkoutExerciseCard({
     lastTime: history?.lastTime ?? null,
     targetReps: item.targetReps,
   })
-  const shown: Draft = draft ?? {
+  const shown: SetDraft = draft ?? {
     weight: prefill.weightLb === null ? '' : String(prefill.weightLb),
     reps: prefill.reps === null ? '' : String(prefill.reps),
     rpe: '',
@@ -123,26 +114,18 @@ export function WorkoutExerciseCard({
   const workingSets = item.sets.filter((set) => !set.isWarmup).length
   const hint = weightHint(item.equipment)
 
-  function change(fields: Partial<Draft>) {
-    setDraft({ ...shown, ...fields })
-    // Editing a field clears its error; Draft keys match the validation field names.
-    setFailures(failures.filter((failure) => !(failure.field in fields)))
+  function change(fields: Partial<SetDraft>) {
+    const changed = changeDraft(shown, failures, fields)
+    setDraft(changed.draft)
+    setFailures(changed.failures)
   }
 
   function step(direction: 'up' | 'down') {
-    const current = toNumber(shown.weight)
-    change({
-      weight: String(stepWeight(Number.isNaN(current) ? 0 : current, direction)),
-    })
+    change({ weight: String(stepWeight(draftWeight(shown), direction)) })
   }
 
   function log() {
-    const result = onLogSet({
-      weightLb: toNumber(shown.weight),
-      reps: toNumber(shown.reps),
-      rpe: shown.rpe.trim() === '' ? null : toNumber(shown.rpe),
-      isWarmup: shown.isWarmup,
-    })
+    const result = onLogSet(draftToSetInput(shown))
     if (result.ok) {
       setDraft(null)
       setFailures([])

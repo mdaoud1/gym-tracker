@@ -10,9 +10,9 @@ import type {
   WeightStepDirection,
 } from './types.ts'
 
-const MIN_WEIGHT_LB = 0
+export const MIN_WEIGHT_LB = 0
 /** Largest value `numeric(6, 2)` holds. */
-const MAX_WEIGHT_LB = 9999.99
+export const MAX_WEIGHT_LB = 9999.99
 const WEIGHT_STEP_LB = 5
 const MIN_REPS = 1
 /** Largest value Postgres `integer` holds. */

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { currentPhaseElapsed, formatDuration, runningTotals, type TimerState } from '../domain/index.ts'
+import { deviceClock } from './deviceClock.ts'
 
 /** The device clock as an ISO string, refreshed once a second. The interval only triggers re-renders. */
 function useNow(running: boolean): string {
-  const [now, setNow] = useState(() => new Date().toISOString())
+  const [now, setNow] = useState(() => deviceClock().toISOString())
   useEffect(() => {
     if (!running) return
-    const tick = () => setNow(new Date().toISOString())
+    const tick = () => setNow(deviceClock().toISOString())
     const handle = window.setInterval(tick, 1000)
     // Catch up at once when the app comes back from the background or the phone unlocks.
     document.addEventListener('visibilitychange', tick)

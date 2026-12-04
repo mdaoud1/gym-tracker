@@ -24,7 +24,9 @@ export type {
   SetPrefillSource,
   WeightStepDirection,
 } from './types.ts'
-export { prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export { MAX_WEIGHT_LB, MIN_WEIGHT_LB, prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export type { WeightHint } from './weightHint.ts'
+export { weightHint } from './weightHint.ts'
 export { newSetCompletedAt, nextSetNumber, renumberSets } from './setNumbers.ts'
 export { isInProgress } from './workoutStatus.ts'
 export type { Equipment, Muscle } from './exerciseVocabulary.ts'

@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import type { EditSetResult, WorkoutSet } from '../data/index.ts'
 import type { SetInput, SetInputFailure } from '../domain/index.ts'
-import { failureText, setInputClass, toNumber } from './setInputShared.ts'
-
-type Draft = { weight: string; reps: string; rpe: string; isWarmup: boolean }
+import { changeDraft, draftFromSet, draftToSetInput, failureText, setInputClass, type SetDraft } from './setDraft.ts'
 
 /** Inline editor for a logged set: weight, reps, RPE, warm-up, with Save, Cancel and Delete. */
 export function SetEditor({
@@ -17,26 +15,17 @@ export function SetEditor({
   onDelete: () => void
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState<Draft>({
-    weight: String(set.weightLb),
-    reps: String(set.reps),
-    rpe: set.rpe === null ? '' : String(set.rpe),
-    isWarmup: set.isWarmup,
-  })
+  const [draft, setDraft] = useState<SetDraft>(() => draftFromSet(set))
   const [failures, setFailures] = useState<SetInputFailure[]>([])
 
-  function change(fields: Partial<Draft>) {
-    setDraft({ ...draft, ...fields })
-    setFailures(failures.filter((failure) => !(failure.field in fields)))
+  function change(fields: Partial<SetDraft>) {
+    const changed = changeDraft(draft, failures, fields)
+    setDraft(changed.draft)
+    setFailures(changed.failures)
   }
 
   function save() {
-    const result = onSave({
-      weightLb: toNumber(draft.weight),
-      reps: toNumber(draft.reps),
-      rpe: draft.rpe.trim() === '' ? null : toNumber(draft.rpe),
-      isWarmup: draft.isWarmup,
-    })
+    const result = onSave(draftToSetInput(draft))
     if (result.ok) onClose()
     else setFailures(result.failures)
   }
