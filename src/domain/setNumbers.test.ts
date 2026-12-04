@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextSetNumber, renumberSets } from './index.ts'
+import { newSetCompletedAt, nextSetNumber, renumberSets } from './index.ts'
 
 describe('Next set number', () => {
   it('is 1 when the exercise has no sets yet', () => {
@@ -32,5 +32,17 @@ describe('Renumber sets', () => {
 
   it('is empty for no sets', () => {
     expect(renumberSets([])).toEqual([])
+  })
+})
+
+describe('New set completed at', () => {
+  const now = '2026-12-04T18:30:00.000Z'
+
+  it('is now while the workout is in progress', () => {
+    expect(newSetCompletedAt({ endedAt: null }, now)).toBe(now)
+  })
+
+  it("is the workout's end when it is finished, so a late set never looks newer than later workouts", () => {
+    expect(newSetCompletedAt({ endedAt: '2026-11-20T19:05:00.000Z' }, now)).toBe('2026-11-20T19:05:00.000Z')
   })
 })

@@ -43,6 +43,19 @@ export type Workout = {
   exercises: WorkoutExercise[]
 }
 
+/** A finished workout as History lists it. */
+export type FinishedWorkoutSummary = {
+  id: string
+  startedAt: string
+  endedAt: string
+  /** The split day's current name; null for an empty workout or a deleted split day. */
+  splitDayName: string | null
+  activeSeconds: number
+  restSeconds: number
+  workingSetCount: number
+  warmupSetCount: number
+}
+
 /**
  * Why a workout write failed. `conflict`: a workout is already in progress. `not-found`: missing or not
  * the signed-in user's.
@@ -58,6 +71,11 @@ export type WorkoutRepository = {
    * In-progress workouts are left out. Throws when they can't be loaded.
    */
   listFinished(): Promise<FinishedWorkoutRef[]>
+  /**
+   * The signed-in user's finished workouts for History, newest first (by ended-at). In-progress workouts
+   * are left out. Throws when they can't be loaded.
+   */
+  listFinishedSummaries(): Promise<FinishedWorkoutSummary[]>
   /** The signed-in user's in-progress workout, or null. Throws when it can't be loaded. */
   getInProgress(): Promise<Workout | null>
   /** One of the signed-in user's workouts, or null when missing. Throws when it can't be loaded. */

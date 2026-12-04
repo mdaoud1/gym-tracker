@@ -115,6 +115,34 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       return data.flatMap((row) => (row.ended_at === null ? [] : [{ splitDayId: row.split_day_id, endedAt: row.ended_at }]))
     },
 
+    async listFinishedSummaries() {
+      // RLS limits rows to the signed-in user's workouts. Sets are counted here from their warm-up flags.
+      const { data, error } = await client
+        .from('workouts')
+        .select('id, started_at, ended_at, active_seconds, rest_seconds, split_days (name), workout_exercises (sets (is_warmup))')
+        .not('ended_at', 'is', null)
+        .order('ended_at', { ascending: false })
+        .order('id', { ascending: false })
+      if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
+      return data.flatMap((row) => {
+        if (row.ended_at === null) return []
+        const sets = row.workout_exercises.flatMap((item) => item.sets)
+        const warmupSetCount = sets.filter((set) => set.is_warmup).length
+        return [
+          {
+            id: row.id,
+            startedAt: row.started_at,
+            endedAt: row.ended_at,
+            splitDayName: row.split_days?.name ?? null,
+            activeSeconds: row.active_seconds,
+            restSeconds: row.rest_seconds,
+            workingSetCount: sets.length - warmupSetCount,
+            warmupSetCount,
+          },
+        ]
+      })
+    },
+
     async getInProgress() {
       const { data, error } = await selectTrees().is('ended_at', null).maybeSingle()
       if (error) throw new Error(`Could not load the workout in progress: ${error.message}`)

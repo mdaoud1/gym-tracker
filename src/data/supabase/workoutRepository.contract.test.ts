@@ -17,7 +17,13 @@ describe('WorkoutRepository', () => {
   /** Inserts a workout for the user; both timestamps come from this clock (ended_at must not precede started_at). */
   async function insertWorkout(
     user: SignedInTestUser,
-    fields: { splitDayId?: string; startedAt: string; endedAt: string | null },
+    fields: {
+      splitDayId?: string
+      startedAt: string
+      endedAt: string | null
+      activeSeconds?: number
+      restSeconds?: number
+    },
   ): Promise<string> {
     const { data, error } = await user.client
       .from('workouts')
@@ -26,6 +32,8 @@ describe('WorkoutRepository', () => {
         split_day_id: fields.splitDayId ?? null,
         started_at: fields.startedAt,
         ended_at: fields.endedAt,
+        active_seconds: fields.activeSeconds ?? 0,
+        rest_seconds: fields.restSeconds ?? 0,
       })
       .select('id')
       .single()
@@ -178,6 +186,67 @@ describe('WorkoutRepository', () => {
       { splitDayId: day.data.id, endedAt: '2026-03-02T18:00:00+00:00' },
     ])
     expect(bRefs).toEqual([{ splitDayId: null, endedAt: '2026-03-04T18:00:00+00:00' }])
+  })
+
+  it("summarises the user's finished workouts for History, newest first; B never sees A's", async () => {
+    const bench = await createCustomExercise('Contract test: bench')
+    const { splitDayId } = await createSplitDay(a, [])
+    const older = await insertWorkout(a, {
+      startedAt: '2026-03-01T17:00:00+00:00',
+      endedAt: '2026-03-01T18:00:00+00:00',
+      activeSeconds: 1500,
+      restSeconds: 2100,
+    })
+    const newer = await insertWorkout(a, {
+      splitDayId,
+      startedAt: '2026-03-02T17:00:00+00:00',
+      endedAt: '2026-03-02T18:10:00+00:00',
+      activeSeconds: 1800,
+      restSeconds: 2400,
+    })
+    await insertWorkout(a, { startedAt: '2026-03-03T17:00:00+00:00', endedAt: null })
+    await insertWorkout(b, { startedAt: '2026-03-04T17:00:00+00:00', endedAt: '2026-03-04T18:00:00+00:00' })
+    // The newer workout: two exercises, with one warm-up and three working sets between them.
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()]
+    const items = await a.client.from('workout_exercises').insert([
+      { id: first, workout_id: newer, exercise_id: bench, position: 0 },
+      { id: second, workout_id: newer, exercise_id: bench, position: 1 },
+    ])
+    if (items.error) throw new Error(items.error.message)
+    const sets = await a.client.from('sets').insert([
+      { workout_exercise_id: first, set_number: 1, weight_lb: 95, reps: 8, is_warmup: true, completed_at: '2026-03-02T17:05:00+00:00' },
+      { workout_exercise_id: first, set_number: 2, weight_lb: 185, reps: 5, is_warmup: false, completed_at: '2026-03-02T17:10:00+00:00' },
+      { workout_exercise_id: first, set_number: 3, weight_lb: 185, reps: 5, is_warmup: false, completed_at: '2026-03-02T17:15:00+00:00' },
+      { workout_exercise_id: second, set_number: 1, weight_lb: 135, reps: 10, is_warmup: false, completed_at: '2026-03-02T17:40:00+00:00' },
+    ])
+    if (sets.error) throw new Error(sets.error.message)
+
+    const aSummaries = await aRepo.listFinishedSummaries()
+    const bSummaries = await bRepo.listFinishedSummaries()
+
+    expect(aSummaries).toEqual([
+      {
+        id: newer,
+        startedAt: '2026-03-02T17:00:00+00:00',
+        endedAt: '2026-03-02T18:10:00+00:00',
+        splitDayName: 'Push',
+        activeSeconds: 1800,
+        restSeconds: 2400,
+        workingSetCount: 3,
+        warmupSetCount: 1,
+      },
+      {
+        id: older,
+        startedAt: '2026-03-01T17:00:00+00:00',
+        endedAt: '2026-03-01T18:00:00+00:00',
+        splitDayName: null,
+        activeSeconds: 1500,
+        restSeconds: 2100,
+        workingSetCount: 0,
+        warmupSetCount: 0,
+      },
+    ])
+    expect(bSummaries.map((summary) => summary.endedAt)).toEqual(['2026-03-04T18:00:00+00:00'])
   })
 
   it("starts from a split day: Active from started-at, zero totals, the day's exercises copied in order with targets", async () => {

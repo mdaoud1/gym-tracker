@@ -29,7 +29,7 @@
 //   instead of retried in the background), using one `now` for the end time and the totals.
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
-import { nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { newSetCompletedAt, nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import { moveItem, nextPosition } from '../domain/index.ts'
 import { finishTimer, toggleTimer } from '../domain/index.ts'
 import type {
@@ -345,7 +345,7 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         reps: input.reps,
         rpe: input.rpe,
         isWarmup: input.isWarmup,
-        completedAt: deps.now().toISOString(),
+        completedAt: newSetCompletedAt(state.workout, deps.now().toISOString()),
       }
       updateExercise(workoutExerciseId, (current) => ({
         ...current,

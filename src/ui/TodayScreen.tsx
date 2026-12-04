@@ -18,12 +18,15 @@ export function TodayScreen({
   library,
   workout,
   onOpenSplits,
+  onWorkoutFinished,
 }: {
   splits: SplitsState
   finished: FinishedWorkouts
   library: ExerciseLibrary
   workout: WorkoutInProgress
   onOpenSplits: () => void
+  /** A workout was finished here (History reloads). */
+  onWorkoutFinished: () => void
 }) {
   function retry() {
     if (splits.status === 'error') splits.retry()
@@ -46,6 +49,7 @@ export function TodayScreen({
             // Today moves on to the next split day.
             if (finished.status === 'ready') finished.refresh()
             else if (finished.status === 'error') finished.retry()
+            onWorkoutFinished()
           }}
         />
       </div>

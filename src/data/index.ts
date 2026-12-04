@@ -34,6 +34,7 @@ export type {
   SplitWriteResult,
 } from './splitRepository.ts'
 export type {
+  FinishedWorkoutSummary,
   NewWorkoutSet,
   StartWorkoutResult,
   Workout,

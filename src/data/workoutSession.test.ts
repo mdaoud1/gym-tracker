@@ -93,6 +93,7 @@ function fakeRepository() {
   const unused = () => Promise.reject(new Error('not used by the session'))
   const repository: WorkoutRepository = {
     listFinished: unused,
+    listFinishedSummaries: unused,
     getInProgress: unused,
     get: unused,
     exerciseHistory: unused,
@@ -897,5 +898,18 @@ describe('Workout session: notes', () => {
     await flush()
 
     expect(isNotSaved(session.getState(), { kind: 'notes' })).toBe(true)
+  })
+})
+
+describe('Workout session: a finished workout', () => {
+  it("logs a new set at the workout's end, not now, and saves it that way", async () => {
+    const endedAt = '2026-04-20T18:45:00.000Z'
+    const { session, calls } = setup(workout({ endedAt }))
+
+    session.logSet('we-bench', { weightLb: 185, reps: 5, rpe: null, isWarmup: false })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets[0]?.completedAt).toBe(endedAt)
+    expect(calls[0]?.set.completedAt).toBe(endedAt)
   })
 })

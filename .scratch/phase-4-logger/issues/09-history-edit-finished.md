@@ -4,10 +4,10 @@
 
 **Blocked by:** 03, 05, 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Domain `newSetCompletedAt(workout, now)`: now when in progress, ended-at when finished. Tested.
-- [ ] `WorkoutRepository.listFinishedSummaries()` newest first, with split day name or null, active + rest seconds, and working and warm-up set counts.
-- [ ] History list → workout screen in finished mode. History reloads after a workout is finished.
-- [ ] Session test: a set added to a finished workout gets its ended-at. Contract test: the summaries' content and order, and isolation between A and B.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] Domain `newSetCompletedAt(workout, now)`: now when in progress, ended-at when finished. Tested.
+- [x] `WorkoutRepository.listFinishedSummaries()` newest first, with split day name or null, active + rest seconds, and working and warm-up set counts.
+- [x] History list → workout screen in finished mode. History reloads after a workout is finished.
+- [x] Session test: a set added to a finished workout gets its ended-at. Contract test: the summaries' content and order, and isolation between A and B.
+- [x] `tsc --noEmit` and `vitest run` pass.

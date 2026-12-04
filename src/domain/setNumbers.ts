@@ -9,3 +9,11 @@ export function nextSetNumber(sets: readonly { setNumber: number }[]): number {
 export function renumberSets<T extends { setNumber: number }>(sets: readonly T[]): T[] {
   return sets.map((set, index) => ({ ...set, setNumber: index + 1 }))
 }
+
+/**
+ * `completed_at` for a newly logged set: `now` while the workout is in progress; the workout's end once it
+ * is finished, so a set added later sorts inside that workout and never counts as newer than later ones.
+ */
+export function newSetCompletedAt(workout: { endedAt: string | null }, now: string): string {
+  return workout.endedAt ?? now
+}

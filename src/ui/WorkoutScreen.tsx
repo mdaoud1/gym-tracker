@@ -20,7 +20,8 @@ const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
 }
 
 /**
- * The open workout: its exercises with set logging, and Discard. Render with `key={workout.id}`: the
+ * The open workout: its exercises with set logging, and Discard. A finished workout (from History) opens
+ * in finished mode: read-only timer totals, no Finish or Discard, everything else editable. Render with `key={workout.id}`: the
  * workout session is created from the first `workout` passed.
  */
 export function WorkoutScreen({
@@ -33,7 +34,8 @@ export function WorkoutScreen({
   workout: Workout
   repository: WorkoutRepository
   library: ExerciseLibrary
-  onDiscard: () => Promise<WorkoutWriteError | null>
+  /** Discards the in-progress workout; omitted for a finished workout. */
+  onDiscard?: () => Promise<WorkoutWriteError | null>
   /** Called once the workout is finished and saved. */
   onFinished?: () => void
 }) {
@@ -114,7 +116,7 @@ export function WorkoutScreen({
         notSaved={isNotSaved(state, { kind: 'notes' })}
         onRetryNow={session.retryNow}
       />
-      {workout.endedAt === null && <DiscardControl onDiscard={onDiscard} />}
+      {workout.endedAt === null && onDiscard && <DiscardControl onDiscard={onDiscard} />}
     </section>
   )
 }
