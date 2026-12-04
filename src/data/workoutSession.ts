@@ -25,6 +25,7 @@
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
 import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { moveItem, nextPosition } from '../domain/index.ts'
 import { toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
@@ -50,8 +51,11 @@ export type WorkoutSessionDeps = {
   newId: () => string
 }
 
-/** The item a queued write saves. Later tickets add exercises, the timer and notes. */
-export type WriteTarget = { kind: 'set'; id: string } | { kind: 'timer' }
+/** A library exercise to add to the workout: what the exercise card shows before the write is saved. */
+export type ExerciseToAdd = { id: string; name: string; isCompound: boolean; equipment: string | null }
+
+/** The item a queued write saves. Later tickets add notes. */
+export type WriteTarget = { kind: 'set'; id: string } | { kind: 'exercise'; id: string } | { kind: 'timer' }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -85,6 +89,15 @@ export type WorkoutSession = {
   retryNow(): void
   /** Clears `rejection` once the user has seen it. */
   dismissRejection(): void
+  /** Adds an exercise at the end, with no target. Returns the new workout exercise's id. */
+  addExercise(exercise: ExerciseToAdd): string
+  /** Removes a workout exercise with its sets (the UI confirms first when it has sets). */
+  removeExercise(workoutExerciseId: string): void
+  /**
+   * Moves a workout exercise one place up (−1) or down (+1), renumbering positions 0..n−1, and saves the
+   * full order. False (nothing changed or saved) when it can't move that way.
+   */
+  moveExercise(workoutExerciseId: string, offset: -1 | 1): boolean
   /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
   toggleTimer(): void
 }
@@ -281,6 +294,48 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         }),
       )
       return { ok: true, setId: set.id }
+    },
+
+    addExercise(exercise) {
+      const item: WorkoutExercise = {
+        id: deps.newId(),
+        exerciseId: exercise.id,
+        exerciseName: exercise.name,
+        exerciseArchived: false,
+        isCompound: exercise.isCompound,
+        equipment: exercise.equipment,
+        position: nextPosition(state.workout.exercises.map((current) => current.position)),
+        targetSets: null,
+        targetReps: null,
+        sets: [],
+      }
+      setWorkout({ ...state.workout, exercises: [...state.workout.exercises, item] })
+      const workoutId = state.workout.id
+      enqueue(
+        { kind: 'exercise', id: item.id },
+        () => deps.repository.addExercise(workoutId, exercise.id, item.id),
+        (workout) => ({ ...workout, exercises: workout.exercises.filter((current) => current.id !== item.id) }),
+      )
+      return item.id
+    },
+
+    removeExercise(workoutExerciseId) {
+      if (!state.workout.exercises.some((item) => item.id === workoutExerciseId)) {
+        throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
+      }
+      const exercises = state.workout.exercises.filter((item) => item.id !== workoutExerciseId)
+      setWorkout({ ...state.workout, exercises })
+      enqueue({ kind: 'exercise', id: workoutExerciseId }, () => deps.repository.removeExercise(workoutExerciseId))
+    },
+
+    moveExercise(workoutExerciseId, offset) {
+      const exercises = moveItem(state.workout.exercises, workoutExerciseId, offset)
+      if (!exercises) return false
+      setWorkout({ ...state.workout, exercises })
+      const workoutId = state.workout.id
+      const ids = exercises.map((item) => item.id)
+      enqueue({ kind: 'exercise', id: workoutExerciseId }, () => deps.repository.reorderExercises(workoutId, ids))
+      return true
     },
 
     toggleTimer() {

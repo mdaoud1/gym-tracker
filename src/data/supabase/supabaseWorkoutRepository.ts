@@ -1,4 +1,5 @@
 import { validateSetInput, type HistorySet, type TimerPhase } from '../../domain/index.ts'
+import { isExactReorder, nextPosition } from '../../domain/index.ts'
 import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
@@ -193,6 +194,60 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       // A retry of an insert that already reached the server: the set is stored.
       if (error.code === UNIQUE_VIOLATION && error.message.includes('sets_pkey')) return { ok: true }
       return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
+    },
+
+    async addExercise(workoutId, exerciseId, id) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Reading the workout first tells "not mine or missing" apart and finds the end of its list.
+      const workout = await client
+        .from('workouts')
+        .select('id, workout_exercises (id, position)')
+        .eq('id', workoutId)
+        .maybeSingle()
+      if (workout.error) return { ok: false, error: notFoundOrUnknown(workout.error, NOT_FOUND_CODES) }
+      if (!workout.data) return { ok: false, error: 'not-found' }
+      const items = workout.data.workout_exercises
+      // A retry of an insert that already reached the server: the exercise is stored.
+      if (items.some((item) => item.id === id)) return { ok: true }
+      const position = nextPosition(items.map((item) => item.position))
+
+      const { error } = await client
+        .from('workout_exercises')
+        .insert({ id, workout_id: workoutId, exercise_id: exerciseId, position })
+      if (!error) return { ok: true }
+      if (error.code === UNIQUE_VIOLATION && error.message.includes('workout_exercises_pkey')) return { ok: true }
+      // RLS refuses an exercise the user can't read; a missing one fails the foreign key.
+      return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
+    },
+
+    async removeExercise(workoutExerciseId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Its sets go with it (cascade). RLS hides other users' rows, so their removal deletes nothing.
+      const { error } = await client.from('workout_exercises').delete().eq('id', workoutExerciseId)
+      if (error && error.code !== INVALID_UUID_CODE) return { ok: false, error: 'unknown' }
+      return { ok: true }
+    },
+
+    async reorderExercises(workoutId, ids) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const workout = await client
+        .from('workouts')
+        .select('id, workout_exercises (id, exercise_id, target_sets, target_reps)')
+        .eq('id', workoutId)
+        .maybeSingle()
+      if (workout.error) return { ok: false, error: notFoundOrUnknown(workout.error, NOT_FOUND_CODES) }
+      if (!workout.data) return { ok: false, error: 'not-found' }
+      const items = new Map(workout.data.workout_exercises.map((item) => [item.id, item]))
+      // Exactly the workout's current exercises: an upsert must never insert one back or move one in from elsewhere.
+      if (!isExactReorder([...items.keys()], ids)) return { ok: false, error: 'invalid-input' }
+
+      // One request rewrites every position (no unique index on position, so no swap conflicts).
+      const rows = ids.map((id, position) => ({ ...items.get(id)!, workout_id: workoutId, position }))
+      const { error } = await client.from('workout_exercises').upsert(rows, { onConflict: 'id' })
+      return error ? { ok: false, error: 'unknown' } : { ok: true }
     },
 
     async saveTimer(workoutId, timer) {

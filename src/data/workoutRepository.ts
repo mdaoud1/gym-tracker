@@ -81,6 +81,22 @@ export type WorkoutRepository = {
    */
   logSet(set: NewWorkoutSet): Promise<WorkoutWriteResult>
   /**
+   * Adds an exercise at the end of the workout (one past the highest position) under its client-generated
+   * id, with no targets. Retry-safe: an existing workout exercise with that id counts as success.
+   * `not-found` when the workout isn't the user's or the exercise can't be read.
+   */
+  addExercise(workoutId: string, exerciseId: string, id: string): Promise<WorkoutWriteResult>
+  /**
+   * Removes a workout exercise with its sets. Idempotent: one already gone (or never visible to the user)
+   * counts as success and changes nothing, so a retried removal never fails.
+   */
+  removeExercise(workoutExerciseId: string): Promise<WorkoutWriteResult>
+  /**
+   * Rewrites positions 0..n−1 in the given order in one write. `invalid-input` unless `ids` is exactly the
+   * workout's current exercises; `not-found` when the workout isn't the user's.
+   */
+  reorderExercises(workoutId: string, ids: string[]): Promise<WorkoutWriteResult>
+  /**
    * Saves the timer state (phase, phase start, closed-phase totals) on an in-progress workout. Idempotent.
    * `invalid-input` for an unparseable phase start or negative/fractional totals; `not-found` when the
    * workout is missing, finished or not the user's.
