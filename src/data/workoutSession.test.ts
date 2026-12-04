@@ -434,6 +434,32 @@ describe('Workout session: editing and deleting sets', () => {
     await flush()
     expect(session.getState().pendingWrites).toBe(0)
   })
+
+  it('restores the previous values of an edit the server rejects', async () => {
+    const { session, setCalls } = setup(withSets())
+    const before = session.getState().workout.exercises[0]?.sets
+
+    session.editSet('s2', { weightLb: 125, reps: 3, rpe: 9, isWarmup: true })
+    await flush()
+    setCalls[0]?.settle({ ok: false, error: 'not-found' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual(before)
+    expect(session.getState().rejection).toEqual({ target: { kind: 'set', id: 's2' }, error: 'not-found' })
+  })
+
+  it('puts back a deleted set with the old numbering when the server rejects the delete', async () => {
+    const { session, setCalls } = setup(withSets())
+    const before = session.getState().workout.exercises[0]?.sets
+
+    session.deleteSet('s2')
+    await flush()
+    setCalls[0]?.settle({ ok: false, error: 'invalid-input' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual(before)
+    expect(session.getState().rejection).toEqual({ target: { kind: 'set', id: 's2' }, error: 'invalid-input' })
+  })
 })
 
 const BENCH_SET = { weightLb: 185, reps: 5, rpe: null, isWarmup: false }

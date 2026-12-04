@@ -174,6 +174,18 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     setWorkout({ ...state.workout, exercises })
   }
 
+  /** `workout` with one workout exercise changed (unchanged when it's no longer there). */
+  function withExercise(
+    workout: Workout,
+    workoutExerciseId: string,
+    change: (item: WorkoutExercise) => WorkoutExercise,
+  ): Workout {
+    return {
+      ...workout,
+      exercises: workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item)),
+    }
+  }
+
   function exerciseHoldingSet(setId: string): WorkoutExercise {
     const item = state.workout.exercises.find((candidate) => candidate.sets.some((set) => set.id === setId))
     if (!item) throw new Error(`No set ${setId} in this workout`)
@@ -313,22 +325,45 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       if (!validation.ok) return validation
       const item = exerciseHoldingSet(setId)
 
+      const previous = item.sets.find((set) => set.id === setId) as WorkoutSet
+      const restore = { weightLb: previous.weightLb, reps: previous.reps, rpe: previous.rpe, isWarmup: previous.isWarmup }
       const change = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
       updateExercise(item.id, (current) => ({
         ...current,
         sets: current.sets.map((set) => (set.id === setId ? { ...set, ...change } : set)),
       }))
-      enqueue({ kind: 'set', id: setId }, () => deps.repository.updateSet(setId, change))
+      enqueue(
+        { kind: 'set', id: setId },
+        () => deps.repository.updateSet(setId, change),
+        // Restores the values this edit replaced; other changes stay.
+        (workout) =>
+          withExercise(workout, item.id, (current) => ({
+            ...current,
+            sets: current.sets.map((set) => (set.id === setId ? { ...set, ...restore } : set)),
+          })),
+      )
       return { ok: true }
     },
 
     deleteSet(setId) {
       const item = exerciseHoldingSet(setId)
+      const index = item.sets.findIndex((set) => set.id === setId)
+      const deleted = item.sets[index] as WorkoutSet
       updateExercise(item.id, (current) => ({
         ...current,
         sets: renumberSets(current.sets.filter((set) => set.id !== setId)),
       }))
-      enqueue({ kind: 'set', id: setId }, () => deps.repository.deleteSet(setId))
+      enqueue(
+        { kind: 'set', id: setId },
+        () => deps.repository.deleteSet(setId),
+        // Puts the set back where it was and renumbers 1..n, as before the delete.
+        (workout) =>
+          withExercise(workout, item.id, (current) =>
+            current.sets.some((set) => set.id === setId)
+              ? current
+              : { ...current, sets: renumberSets([...current.sets.slice(0, index), deleted, ...current.sets.slice(index)]) },
+          ),
+      )
     },
 
     addExercise(exercise) {
