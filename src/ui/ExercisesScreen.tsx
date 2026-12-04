@@ -3,7 +3,7 @@ import type { Exercise } from '../data/index.ts'
 import { MUSCLES, searchExercises, type Muscle } from '../domain/index.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
-export function ExercisesScreen({ library }: { library: ExerciseLibrary }) {
+export function ExercisesScreen({ library, onOpen }: { library: ExerciseLibrary; onOpen: (exerciseId: string) => void }) {
   // Held here (this screen stays mounted while hidden), so the search survives switching tabs.
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState<Muscle | null>(null)
@@ -25,6 +25,7 @@ export function ExercisesScreen({ library }: { library: ExerciseLibrary }) {
       {library.status === 'ready' && (
         <ExerciseList
           exercises={library.exercises}
+          onOpen={onOpen}
           query={query}
           muscle={muscle}
           onClear={() => {
@@ -61,7 +62,7 @@ function SearchControls(props: {
     )
   }
   return (
-    <div className="sticky top-0 z-10 flex flex-col gap-2 bg-zinc-950 pb-2">
+    <div className="sticky top-0 z-[1] flex flex-col gap-2 bg-zinc-950 pb-2">
       <div className="px-4">
         <input
           type="search"
@@ -85,8 +86,14 @@ function SearchControls(props: {
   )
 }
 
-function ExerciseList(props: { exercises: Exercise[]; query: string; muscle: Muscle | null; onClear: () => void }) {
-  const { exercises, query, muscle, onClear } = props
+function ExerciseList(props: {
+  exercises: Exercise[]
+  query: string
+  muscle: Muscle | null
+  onClear: () => void
+  onOpen: (exerciseId: string) => void
+}) {
+  const { exercises, query, muscle, onClear, onOpen } = props
   const results = useMemo(() => searchExercises(exercises, query, muscle), [exercises, query, muscle])
   if (results.length === 0) {
     if (query.trim() === '' && muscle === null) return <p className="p-4 text-zinc-400">No exercises yet.</p>
@@ -106,24 +113,30 @@ function ExerciseList(props: { exercises: Exercise[]; query: string; muscle: Mus
   return (
     <ul className="divide-y divide-zinc-800/80">
       {results.map((exercise) => (
-        <li key={exercise.id} className="flex items-center gap-3 px-4 py-2">
-          {exercise.imageUrl ? (
-            <img
-              src={exercise.imageUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              width={56}
-              height={56}
-              className="size-14 shrink-0 rounded-md bg-zinc-800 object-cover"
-            />
-          ) : (
-            <div className="size-14 shrink-0 rounded-md bg-zinc-800" aria-hidden="true" />
-          )}
-          <div className="min-w-0">
-            <p className="truncate font-medium">{exercise.name}</p>
-            <p className="truncate text-sm text-zinc-400 capitalize">{exercise.primaryMuscles.join(', ')}</p>
-          </div>
+        <li key={exercise.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(exercise.id)}
+            className="flex w-full items-center gap-3 px-4 py-2 text-left active:bg-zinc-900"
+          >
+            {exercise.imageUrl ? (
+              <img
+                src={exercise.imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                width={56}
+                height={56}
+                className="size-14 shrink-0 rounded-md bg-zinc-800 object-cover"
+              />
+            ) : (
+              <div className="size-14 shrink-0 rounded-md bg-zinc-800" aria-hidden="true" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-medium">{exercise.name}</p>
+              <p className="truncate text-sm text-zinc-400 capitalize">{exercise.primaryMuscles.join(', ')}</p>
+            </div>
+          </button>
         </li>
       ))}
     </ul>
