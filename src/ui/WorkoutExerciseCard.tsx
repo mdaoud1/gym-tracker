@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { LogSetResult, WorkoutExercise } from '../data/index.ts'
+import type { LogSetResult, WorkoutExercise, WriteTarget } from '../data/index.ts'
 import {
   prefillSet,
   stepWeight,
@@ -7,6 +7,7 @@ import {
   type SetInputField,
   type SetInputFailureReason,
 } from '../domain/index.ts'
+import { NotSavedMarker } from './saveStatus.tsx'
 import { iconButton } from './splitShared.tsx'
 
 /** The entry row's fields as typed. */
@@ -40,9 +41,14 @@ function toNumber(text: string): number {
 export function WorkoutExerciseCard({
   item,
   onLogSet,
+  isNotSaved,
+  onRetryNow,
 }: {
   item: WorkoutExercise
   onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
+  /** Whether an item's write keeps failing (shows the "not saved" marker). */
+  isNotSaved: (target: WriteTarget) => boolean
+  onRetryNow: () => void
 }) {
   // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -127,6 +133,7 @@ export function WorkoutExerciseCard({
               </span>
               {set.rpe !== null && <span>RPE {set.rpe}</span>}
               {set.isWarmup && <span className="text-xs">Warm-up</span>}
+              {isNotSaved({ kind: 'set', id: set.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
             </li>
           ))}
         </ol>

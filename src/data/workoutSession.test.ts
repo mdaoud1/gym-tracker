@@ -271,3 +271,154 @@ describe('Workout session: logging sets', () => {
     expect(session.getState().pendingWrites).toBe(0)
   })
 })
+
+const BENCH_SET = { weightLb: 185, reps: 5, rpe: null, isWarmup: false }
+
+describe('Workout session: bad signal', () => {
+  it('retries a failing write after 1 s, doubling to a 30 s cap', async () => {
+    const { session, calls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+
+    for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+      const attempts = calls.length
+      calls.at(-1)?.settle({ ok: false, error: 'unknown' })
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(calls.length).toBe(attempts)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(calls.length).toBe(attempts + 1)
+    }
+    expect(new Set(calls.map((call) => call.set.id))).toEqual(new Set(['id-1']))
+  })
+
+  it('marks the failing item and those waiting behind it "not saved" after 3 failures, until they save', async () => {
+    const { session, calls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.logSet('we-fly', BENCH_SET)
+    await flush()
+    expect(session.getState()).toMatchObject({ hasUnsaved: false, notSaved: [] })
+
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+    expect(session.getState()).toMatchObject({ hasUnsaved: true, notSaved: [] })
+
+    await vi.advanceTimersByTimeAsync(1000)
+    calls[1]?.settle({ ok: false, error: 'unknown' })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(session.getState().notSaved).toEqual([])
+    calls[2]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+    expect(session.getState().notSaved).toEqual([
+      { kind: 'set', id: 'id-1' },
+      { kind: 'set', id: 'id-2' },
+    ])
+    // The later write waits behind the failing one.
+    expect(calls.map((call) => call.set.id)).toEqual(['id-1', 'id-1', 'id-1'])
+
+    await vi.advanceTimersByTimeAsync(4000)
+    calls[3]?.settle({ ok: true })
+    await flush()
+    expect(calls.map((call) => call.set.id)).toEqual(['id-1', 'id-1', 'id-1', 'id-1', 'id-2'])
+    expect(session.getState()).toMatchObject({ hasUnsaved: false, notSaved: [] })
+
+    calls[4]?.settle({ ok: true })
+    await flush()
+    expect(session.getState()).toMatchObject({ hasUnsaved: false, notSaved: [], pendingWrites: 0 })
+  })
+
+  it('"retry now" retries at once and restarts the backoff at 1 s; the marker stays until it saves', async () => {
+    const { session, calls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await vi.advanceTimersByTimeAsync(1000)
+    calls[1]?.settle({ ok: false, error: 'unknown' })
+    await vi.advanceTimersByTimeAsync(2000)
+    calls[2]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+    expect(session.getState().notSaved).toEqual([{ kind: 'set', id: 'id-1' }])
+
+    session.retryNow()
+    await flush()
+    expect(calls.length).toBe(4)
+    // In flight: another "retry now" does nothing.
+    session.retryNow()
+    await flush()
+    expect(calls.length).toBe(4)
+
+    calls[3]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+    expect(session.getState().notSaved).toEqual([{ kind: 'set', id: 'id-1' }])
+    await vi.advanceTimersByTimeAsync(999)
+    expect(calls.length).toBe(4)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(calls.length).toBe(5)
+
+    calls[4]?.settle({ ok: true })
+    await flush()
+    expect(session.getState()).toMatchObject({ hasUnsaved: false, notSaved: [] })
+    // Nothing left to retry, and no stray timer fires a write.
+    session.retryNow()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(calls.length).toBe(5)
+  })
+
+  it.each(['invalid-input', 'not-found', 'conflict'] as const)(
+    'rolls back a write the server rejects as %s, reports it, and moves on without retrying',
+    async (error) => {
+      const { session, calls } = setup()
+      session.logSet('we-bench', BENCH_SET)
+      session.logSet('we-bench', { ...BENCH_SET, reps: 3 })
+      await flush()
+
+      calls[0]?.settle({ ok: false, error })
+      await flush()
+      expect(session.getState().workout.exercises[0]?.sets.map((set) => set.id)).toEqual(['id-2'])
+      expect(session.getState()).toMatchObject({
+        rejection: { target: { kind: 'set', id: 'id-1' }, error },
+        hasUnsaved: false,
+        pendingWrites: 1,
+      })
+      expect(calls.map((call) => call.set.id)).toEqual(['id-1', 'id-2'])
+
+      calls[1]?.settle({ ok: true })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls.length).toBe(2)
+
+      session.dismissRejection()
+      expect(session.getState().rejection).toBeNull()
+    },
+  )
+
+  it('keeps retrying while signed out (the session may come back)', async () => {
+    const { session, calls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'not-signed-in' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(calls.length).toBe(2)
+    expect(session.getState().workout.exercises[0]?.sets).toHaveLength(1)
+  })
+
+  it('retries a write that throws (no network) like one that fails', async () => {
+    const fake = fakeRepository()
+    let attempts = 0
+    fake.repository.logSet = () => {
+      attempts += 1
+      return attempts === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ ok: true })
+    }
+    const session = createWorkoutSession(workout(), {
+      repository: fake.repository,
+      now: () => new Date(NOW),
+      scheduler: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: () => {} },
+      newId: () => 'id-1',
+    })
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    expect(session.getState().hasUnsaved).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(attempts).toBe(2)
+    expect(session.getState()).toMatchObject({ hasUnsaved: false, pendingWrites: 0 })
+  })
+})

@@ -12,17 +12,25 @@
 // - Dependencies are injected: `now` (the one clock for every timestamp), `scheduler` (timers, for retry
 //   backoff), `newId` (client-generated UUIDs make every insert safely retryable) and the repository.
 //
-// Extending (later tickets): add an operation that updates the snapshot with `setWorkout` and calls
-// `enqueue(target, write)`. Retries, "not saved" markers, rollback and draining before finish belong in
-// the queue (`runQueue`), not in the operations.
+// - Bad signal: a failing write (thrown, `unknown`, `not-signed-in`) stays at the head of the queue and is
+//   retried after 1 s, doubling to a 30 s cap, for as long as the session lives; later writes wait behind
+//   it. `hasUnsaved` is set from its first failure (the banner). After 3 failures its item and every item
+//   queued behind it are listed in `notSaved` (the marker, generic over `WriteTarget`); `retryNow()` retries
+//   at once and restarts the backoff. A write the server rejects (`invalid-input`, `not-found`, `conflict`)
+//   is not retried: its `rollback` undoes the optimistic change and `rejection` reports it.
 //
-// Current limits: a failed write is dropped (no retry, no rollback). Nothing is persisted locally.
+// Extending (later tickets): add an operation that updates the snapshot with `setWorkout` and calls
+// `enqueue(target, write, rollback)`. Retries, markers and rollback come from the queue (`runQueue`);
+// draining before finish belongs there too, not in the operations.
+//
+// Nothing is persisted locally: unsaved writes are lost if the app is killed.
 import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
   WorkoutRepository,
   WorkoutSet,
+  WorkoutWriteError,
   WorkoutWriteResult,
 } from './workoutRepository.ts'
 
@@ -49,6 +57,15 @@ export type WorkoutSessionState = {
   workout: Workout
   /** Writes queued or in flight. */
   pendingWrites: number
+  /** A write has failed and not succeeded since: show the "unsaved changes" banner. */
+  hasUnsaved: boolean
+  /**
+   * Items to mark "not saved" (see `isNotSaved`): once the oldest write has failed 3 times, its item and
+   * every item waiting behind it. Cleared as their writes succeed.
+   */
+  notSaved: WriteTarget[]
+  /** The last write the server refused (not a network failure); its change was rolled back. */
+  rejection: { target: WriteTarget; error: WorkoutWriteError } | null
 }
 
 /** `ok: false` lists the invalid fields; nothing was changed or queued. */
@@ -60,18 +77,61 @@ export type WorkoutSession = {
   subscribe(listener: () => void): () => void
   /** Logs a set on a workout exercise of this workout: numbered after its sets, completed now. */
   logSet(workoutExerciseId: string, input: SetInput): LogSetResult
+  /**
+   * Retries the failing write now (the "not saved" tap) and restarts its backoff at 1 s. Does nothing
+   * while a write is in flight or nothing is failing.
+   */
+  retryNow(): void
+  /** Clears `rejection` once the user has seen it. */
+  dismissRejection(): void
 }
+
+const FIRST_RETRY_MS = 1000
+const MAX_RETRY_MS = 30_000
+
+/** Wait before retry number `step + 1`: 1 s doubling to a 30 s cap. */
+function retryDelayMs(step: number): number {
+  return Math.min(FIRST_RETRY_MS * 2 ** step, MAX_RETRY_MS)
+}
+
+/** Failed attempts after which a write's item shows "not saved". */
+const NOT_SAVED_AFTER_FAILURES = 3
+
+/** Whether `target` is marked "not saved" in `state`. */
+export function isNotSaved(state: WorkoutSessionState, target: WriteTarget): boolean {
+  return state.notSaved.some((item) => item.kind === target.kind && item.id === target.id)
+}
+
+/**
+ * Errors where the server refused the write itself: retrying can't help, so the change is rolled back.
+ * `unknown` (incl. network failures) and `not-signed-in` (the session may come back) are retried.
+ */
+const REJECTIONS: ReadonlySet<WorkoutWriteError> = new Set(['invalid-input', 'not-found', 'conflict'])
 
 type QueuedWrite = {
   target: WriteTarget
   run: () => Promise<WorkoutWriteResult>
+  /** Undoes the write's optimistic change when the server rejects it. */
+  rollback: (workout: Workout) => Workout
+  /** Failed attempts so far. */
+  failures: number
 }
 
 export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps): WorkoutSession {
-  let state: WorkoutSessionState = { workout: initial, pendingWrites: 0 }
+  let state: WorkoutSessionState = {
+    workout: initial,
+    pendingWrites: 0,
+    hasUnsaved: false,
+    notSaved: [],
+    rejection: null,
+  }
   const listeners = new Set<() => void>()
   const queue: QueuedWrite[] = []
   let queueRunning = false
+  // Retries of the write at the head of the queue since its backoff last restarted.
+  let backoffStep = 0
+  // The backoff wait in progress, if any: its timer and how to end it early.
+  let pendingRetry: { handle: unknown; wake: () => void } | null = null
 
   function setState(next: WorkoutSessionState) {
     state = next
@@ -87,31 +147,94 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     setWorkout({ ...state.workout, exercises })
   }
 
-  function enqueue(target: WriteTarget, run: () => Promise<WorkoutWriteResult>) {
-    queue.push({ target, run })
-    setState({ ...state, pendingWrites: queue.length })
+  /** Queues a write. `rollback` undoes its optimistic change if the server rejects it (default: none). */
+  function enqueue(
+    target: WriteTarget,
+    run: () => Promise<WorkoutWriteResult>,
+    rollback: (workout: Workout) => Workout = (workout) => workout,
+  ) {
+    queue.push({ target, run, rollback, failures: 0 })
+    setState({ ...state, ...queueStatus() })
     void runQueue()
   }
 
-  /** Runs queued writes one at a time, oldest first. */
+  /** The state fields derived from the queue. */
+  function queueStatus(): Pick<WorkoutSessionState, 'pendingWrites' | 'hasUnsaved' | 'notSaved'> {
+    const headFailures = queue[0]?.failures ?? 0
+    const notSaved: WriteTarget[] = []
+    if (headFailures >= NOT_SAVED_AFTER_FAILURES) {
+      for (const write of queue) {
+        const seen = notSaved.some((item) => item.kind === write.target.kind && item.id === write.target.id)
+        if (!seen) notSaved.push(write.target)
+      }
+    }
+    return { pendingWrites: queue.length, hasUnsaved: headFailures > 0, notSaved }
+  }
+
+  /** Runs queued writes one at a time, oldest first. A failing write is retried and blocks later ones. */
   async function runQueue() {
     if (queueRunning) return
     queueRunning = true
     while (queue.length > 0) {
       const write = queue[0] as QueuedWrite
+      let result: WorkoutWriteResult
       try {
-        await write.run()
+        result = await write.run()
       } catch {
-        // Dropped for now: retries and the "not saved" marker come with ticket 04.
+        result = { ok: false, error: 'unknown' }
       }
-      queue.shift()
-      setState({ ...state, pendingWrites: queue.length })
+      if (result.ok) {
+        queue.shift()
+        backoffStep = 0
+        setState({ ...state, ...queueStatus() })
+        continue
+      }
+      if (REJECTIONS.has(result.error)) {
+        queue.shift()
+        backoffStep = 0
+        setState({
+          ...state,
+          ...queueStatus(),
+          workout: write.rollback(state.workout),
+          rejection: { target: write.target, error: result.error },
+        })
+        continue
+      }
+      write.failures += 1
+      setState({ ...state, ...queueStatus() })
+      const delay = retryDelayMs(backoffStep)
+      backoffStep += 1
+      await waitForRetry(delay)
     }
     queueRunning = false
   }
 
+  /** Resolves after `ms`, or earlier on `retryNow`. */
+  function waitForRetry(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const handle = deps.scheduler.setTimeout(() => {
+        pendingRetry = null
+        resolve()
+      }, ms)
+      pendingRetry = { handle, wake: resolve }
+    })
+  }
+
   return {
     getState: () => state,
+
+    retryNow() {
+      if (!pendingRetry) return
+      const { handle, wake } = pendingRetry
+      pendingRetry = null
+      deps.scheduler.clearTimeout(handle)
+      backoffStep = 0
+      wake()
+    },
+
+    dismissRejection() {
+      if (state.rejection) setState({ ...state, rejection: null })
+    },
 
     subscribe(listener) {
       listeners.add(listener)
@@ -137,7 +260,18 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         ...current,
         sets: [...current.sets, set],
       }))
-      enqueue({ kind: 'set', id: set.id }, () => deps.repository.logSet({ ...set, workoutExerciseId }))
+      enqueue(
+        { kind: 'set', id: set.id },
+        () => deps.repository.logSet({ ...set, workoutExerciseId }),
+        (workout) => ({
+          ...workout,
+          exercises: workout.exercises.map((current) =>
+            current.id === workoutExerciseId
+              ? { ...current, sets: current.sets.filter((candidate) => candidate.id !== set.id) }
+              : current,
+          ),
+        }),
+      )
       return { ok: true, setId: set.id }
     },
   }

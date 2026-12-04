@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Workout, WorkoutRepository, WorkoutWriteError } from '../data/index.ts'
+import { isNotSaved, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
+import { RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
 
@@ -28,13 +29,21 @@ export function WorkoutScreen({
   const { workout } = state
   return (
     <section className="flex flex-col gap-3">
+      {state.hasUnsaved && <UnsavedBanner />}
+      {state.rejection && <RejectionAlert rejection={state.rejection} onDismiss={session.dismissRejection} />}
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
       {workout.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {workout.exercises.map((item) => (
-            <WorkoutExerciseCard key={item.id} item={item} onLogSet={(input) => session.logSet(item.id, input)} />
+            <WorkoutExerciseCard
+              key={item.id}
+              item={item}
+              onLogSet={(input) => session.logSet(item.id, input)}
+              isNotSaved={(target) => isNotSaved(state, target)}
+              onRetryNow={session.retryNow}
+            />
           ))}
         </ul>
       )}
