@@ -36,3 +36,18 @@ export type HeaviestEver = {
   reps: number
   completedAt: string
 }
+
+/** A workout's top set for an exercise: its heaviest working set. */
+export type TopSet = {
+  weightLb: number
+  reps: number
+  completedAt: string
+}
+
+/** One point of an exercise's progress series: a finished workout's top set. */
+export type ProgressPoint = {
+  workoutId: string
+  workoutStartedAt: string
+  weightLb: number
+  reps: number
+}

@@ -4,9 +4,9 @@
 
 **Blocked by:** 01 (Domain entry point, history types, Last time and Heaviest ever)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Top set: a workout's heaviest working set for the exercise; ties to more reps, then earlier
-- [ ] Progress series: one point per finished workout with at least one working set of the exercise, ordered by workout started-at; each point has workout id, started-at, weight and reps of the top set
-- [ ] Tests: tie-breaks; warm-ups never chosen as top set; a workout with only warm-ups is left out; in-progress workout left out; the same exercise added twice in one workout gives one point; empty history gives an empty series
-- [ ] `tsc --noEmit` and `vitest run` pass
+- [x] Top set: a workout's heaviest working set for the exercise; ties to more reps, then earlier
+- [x] Progress series: one point per finished workout with at least one working set of the exercise, ordered by workout started-at; each point has workout id, started-at, weight and reps of the top set
+- [x] Tests: tie-breaks; warm-ups never chosen as top set; a workout with only warm-ups is left out; in-progress workout left out; the same exercise added twice in one workout gives one point; empty history gives an empty series
+- [x] `tsc --noEmit` and `vitest run` pass

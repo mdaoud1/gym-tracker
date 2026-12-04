@@ -3,3 +3,5 @@
 
 export type { HeaviestEver, HistorySet, LastTime, WorkoutRef } from './types.ts'
 export { heaviestEver, lastTime } from './history.ts'
+export type { ProgressPoint, TopSet } from './types.ts'
+export { progressSeries, topSet } from './progress.ts'
