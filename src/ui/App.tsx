@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { authRepository, type AuthSession } from '../data/index.ts'
-import { HomeScreen } from './HomeScreen.tsx'
+import { AppShell } from './AppShell.tsx'
 import { OfflineScreen } from './OfflineScreen.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
@@ -44,5 +44,6 @@ export function App() {
   }
   if (state.status === 'offline') return <OfflineScreen onRetry={loadSession} />
   if (!state.session) return <SignInScreen auth={authRepository} />
-  return <HomeScreen session={state.session} auth={authRepository} />
+  // Keyed by user so a different sign-in starts with fresh tabs and reloads the library.
+  return <AppShell key={state.session.userId} session={state.session} auth={authRepository} />
 }

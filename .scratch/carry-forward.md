@@ -8,3 +8,8 @@
 ## Every phase that changes the schema
 - Push with `supabase db push --remote --yes`. The CLI refuses hosted changes from an agent without `--yes`, and the owner must approve each push. Review the migration first: additive only unless the owner agrees otherwise.
 - Worktree agents need the git-ignored `.env.local` and `supabase/.temp/` copied from the main checkout.
+
+## From phase 3
+- Finished workouts for Today's rotation are loaded once per session (`useFinishedWorkouts`); refresh them when a workout is finished in phase 4.
+- Split day / split day exercise reorders read then upsert (not atomic). Fine for one user; an RPC would make them atomic if it ever matters.
+- Built-in exercise ids are UUIDv5 of the free-exercise-db id (seed: `node scripts/seed-exercises/seed.ts`, needs `SUPABASE_SERVICE_ROLE_KEY`).

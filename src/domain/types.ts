@@ -1,5 +1,6 @@
 // Plain domain records. No classes or framework types, so each maps 1:1 to a Swift struct.
 // Timestamps are ISO-8601 UTC strings exactly as the database returns them. Weights are pounds.
+import type { Equipment, Muscle } from './exerciseVocabulary.ts'
 
 /** One logged set of one exercise, with the workout context the rules need. */
 export type HistorySet = {
@@ -86,6 +87,19 @@ export type FinishedWorkoutRef = {
   endedAt: string
 }
 
+/** A split for Today: whether it is the active one, and its split days. */
+export type ActiveSplitRef<D extends SplitDayRef = SplitDayRef> = {
+  isActive: boolean
+  days: readonly D[]
+}
+
+/** What Today shows once splits and finished workouts are known. */
+export type TodayPlan<S, D> =
+  | { kind: 'no-splits' }
+  | { kind: 'no-active-split' }
+  | { kind: 'no-split-days'; split: S }
+  | { kind: 'next'; split: S; day: D }
+
 /** The Rest/Active timer's current phase. */
 export type TimerPhase = 'active' | 'rest'
 
@@ -151,4 +165,65 @@ export type SetPrefillSource = {
   lastTime: LastTime | null
   /** The split day's target reps for this exercise, if the workout came from a split day. */
   targetReps: number | null
+}
+
+/** What the user enters for a custom exercise, on create or edit. */
+export type CustomExerciseInput = {
+  name: string
+  /** At least one. Still checked against `MUSCLES` at runtime (values can come from the database). */
+  primaryMuscles: readonly Muscle[]
+  /** Null for none. Still checked against `EQUIPMENT` at runtime. */
+  equipment: Equipment | null
+  isCompound: boolean
+  /** Free text, one step per line; null for none. */
+  instructions: string | null
+}
+
+export type CustomExerciseField = 'name' | 'primaryMuscles' | 'equipment'
+
+/** Why a field was rejected: left empty, or holding a value outside its vocabulary. */
+export type CustomExerciseFailureReason = 'empty' | 'notInVocabulary'
+
+export type CustomExerciseFailure = {
+  field: CustomExerciseField
+  reason: CustomExerciseFailureReason
+}
+
+/**
+ * Either ok with the input as it should be saved (name and instructions trimmed, blank
+ * instructions null, muscles without duplicates), or every failure found (one per field at most).
+ */
+export type CustomExerciseValidation =
+  | { ok: true; input: CustomExerciseInput }
+  | { ok: false; failures: CustomExerciseFailure[] }
+
+/** A split day exercise's plan: how many sets of how many reps. */
+export type SplitTargets = {
+  targetSets: number
+  targetReps: number
+}
+
+export type SplitTargetField = 'targetSets' | 'targetReps'
+
+export type SplitTargetFailureReason = 'outOfRange' | 'notWholeNumber'
+
+export type SplitTargetFailure = {
+  field: SplitTargetField
+  reason: SplitTargetFailureReason
+}
+
+/** Either ok, or every failure found (one per field at most). */
+export type SplitTargetValidation = { ok: true } | { ok: false; failures: SplitTargetFailure[] }
+
+/** Which target button was tapped: + is up, − is down. */
+export type TargetStepDirection = 'up' | 'down'
+
+/** What exercise search looks at. The data layer's exercise has these fields and more. */
+export type SearchableExercise = {
+  id: string
+  name: string
+  /** Values from `MUSCLES`. */
+  primaryMuscles: readonly string[]
+  /** When a custom exercise was archived; null if active. Archived exercises never match. */
+  archivedAt: string | null
 }

@@ -9,8 +9,8 @@ export type { PrList } from './types.ts'
 export { prList } from './prList.ts'
 export type { ProgressPoint } from './types.ts'
 export { progressSeries, topSet } from './progress.ts'
-export type { FinishedWorkoutRef, SplitDayRef } from './types.ts'
-export { nextSplitDay } from './rotation.ts'
+export type { ActiveSplitRef, FinishedWorkoutRef, SplitDayRef, TodayPlan } from './types.ts'
+export { nextSplitDay, todayPlan } from './rotation.ts'
 export type { TimerPhase, TimerState, TimerTotals } from './types.ts'
 export { currentPhaseElapsed, finishTimer, runningTotals, startTimer, toggleTimer } from './timer.ts'
 export type {
@@ -25,3 +25,26 @@ export type {
   WeightStepDirection,
 } from './types.ts'
 export { prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export type { Equipment, Muscle } from './exerciseVocabulary.ts'
+export { EQUIPMENT, MUSCLES } from './exerciseVocabulary.ts'
+export type { SearchableExercise } from './types.ts'
+export { searchExercises } from './exerciseSearch.ts'
+export type {
+  CustomExerciseFailure,
+  CustomExerciseFailureReason,
+  CustomExerciseField,
+  CustomExerciseInput,
+  CustomExerciseValidation,
+} from './types.ts'
+export { validateCustomExerciseInput } from './customExercise.ts'
+export type {
+  SplitTargetFailure,
+  SplitTargetFailureReason,
+  SplitTargetField,
+  SplitTargets,
+  SplitTargetValidation,
+  TargetStepDirection,
+} from './types.ts'
+export { DEFAULT_SPLIT_TARGETS, stepTarget, validateSplitTargets } from './splitTargets.ts'
+export { duplicateName, validName } from './names.ts'
+export { byName, byPosition, isExactReorder, moveItem, nextPosition } from './positions.ts'

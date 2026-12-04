@@ -1,6 +1,7 @@
 import type { BodyWeight, BodyWeightRepository } from '../bodyWeightRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import type { Tables } from './database.types.ts'
+import { signedInUserId } from './repositoryHelpers.ts'
 
 // Postgres errors that mean the weight itself is bad:
 // check_violation (weight_lb must be > 0) and numeric_value_out_of_range (beyond numeric(6, 2)).
@@ -19,18 +20,18 @@ export function createSupabaseBodyWeightRepository(client: GymSupabaseClient): B
   return {
     async save(measuredOn, weightLb) {
       if (!isValidWeightLb(weightLb)) return { ok: false, error: 'invalid-weight' }
-      const { data: session } = await client.auth.getSession()
-      if (!session.session) return { ok: false, error: 'not-signed-in' }
+      const userId = await signedInUserId(client)
+      if (!userId) return { ok: false, error: 'not-signed-in' }
 
       const { data, error } = await client
         .from('body_weights')
         .upsert(
-          { user_id: session.session.user.id, measured_on: measuredOn, weight_lb: weightLb },
+          { user_id: userId, measured_on: measuredOn, weight_lb: weightLb },
           { onConflict: 'user_id,measured_on' },
         )
         .select('id, measured_on, weight_lb')
         .single()
-      if (error) return { ok: false, error: INVALID_WEIGHT_CODES.has(error.code) ?'invalid-weight' : 'unknown' }
+      if (error) return { ok: false, error: INVALID_WEIGHT_CODES.has(error.code) ? 'invalid-weight' : 'unknown' }
       return { ok: true, entry: toBodyWeight(data) }
     },
 
