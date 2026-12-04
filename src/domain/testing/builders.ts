@@ -1,6 +1,6 @@
 // Test-data builders shared by all domain tests. Each fills in defaults so a test states
 // only what matters. Imports types from the public entry point only.
-import type { HistorySet, SetInput, WorkoutRef } from '../index.ts'
+import type { FinishedWorkoutRef, HistorySet, SetInput, SplitDayRef, WorkoutRef } from '../index.ts'
 
 let nextSetId = 1
 
@@ -59,6 +59,16 @@ export function workout(fields: WorkoutFields) {
       })
     },
   }
+}
+
+/** A split day for rotation: `splitDay('push', 0)`. */
+export function splitDay(id: string, position: number): SplitDayRef {
+  return { id, position }
+}
+
+/** A finished workout ref for rotation. splitDayId null = empty workout or deleted day. */
+export function finishedWorkout(splitDayId: string | null, endedAt: string): FinishedWorkoutRef {
+  return { splitDayId, endedAt }
 }
 
 /** A set input. Default: 100 lb × 5, no RPE, working set. */
