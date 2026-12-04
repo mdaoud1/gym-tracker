@@ -1,6 +1,6 @@
 // Test-data builders shared by all domain tests. Each fills in defaults so a test states
 // only what matters. Imports types from the public entry point only.
-import type { HistorySet, WorkoutRef } from '../index.ts'
+import type { FinishedWorkoutRef, HistorySet, SetInput, SplitDayRef, WorkoutRef } from '../index.ts'
 
 let nextSetId = 1
 
@@ -72,6 +72,21 @@ export function setsInOrder<const T extends readonly Partial<HistorySet>[]>(
   return specs.map((spec, index) =>
     historySet({ completedAt: addMinutes(DEFAULT_STARTED_AT, index + 1), ...spec }),
   ) as { -readonly [K in keyof T]: HistorySet }
+}
+
+/** A split day for rotation: `splitDay('push', 0)`. */
+export function splitDay(id: string, position: number): SplitDayRef {
+  return { id, position }
+}
+
+/** A finished workout ref for rotation. splitDayId null = empty workout or deleted day. */
+export function finishedWorkout(splitDayId: string | null, endedAt: string): FinishedWorkoutRef {
+  return { splitDayId, endedAt }
+}
+
+/** A set input. Default: 100 lb × 5, no RPE, working set. */
+export function setInput(overrides: Partial<SetInput> = {}): SetInput {
+  return { weightLb: 100, reps: 5, rpe: null, isWarmup: false, ...overrides }
 }
 
 function addMinutes(iso: string, minutes: number): string {
