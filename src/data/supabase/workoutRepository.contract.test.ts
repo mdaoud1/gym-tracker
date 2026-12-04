@@ -356,6 +356,78 @@ describe('WorkoutRepository', () => {
     expect(sets.data).toEqual([])
   })
 
+  it('addExercise appends under its client id with no targets; a retry adds no duplicate; B and unknown exercises are refused', async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const row = await createCustomExercise('Contract test: row')
+    const id = crypto.randomUUID()
+
+    expect(await aRepo.addExercise(workoutId, row, id)).toEqual({ ok: true })
+    expect(await aRepo.addExercise(workoutId, row, id)).toEqual({ ok: true })
+    expect(await bRepo.addExercise(workoutId, row, crypto.randomUUID())).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.addExercise(workoutId, crypto.randomUUID(), crypto.randomUUID())).toEqual({
+      ok: false,
+      error: 'not-found',
+    })
+
+    const tree = await aRepo.get(workoutId)
+    expect(tree?.exercises.map((item) => [item.id, item.position])).toEqual([
+      [workoutExerciseId, 0],
+      [id, 1],
+    ])
+    expect(tree?.exercises[1]).toMatchObject({
+      exerciseId: row,
+      exerciseName: 'Contract test: row',
+      targetSets: null,
+      targetReps: null,
+      sets: [],
+    })
+  })
+
+  it("removeExercise removes it with its sets and is idempotent; B's removal changes nothing", async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const row = await createCustomExercise('Contract test: row')
+    const rowItem = crypto.randomUUID()
+    await aRepo.addExercise(workoutId, row, rowItem)
+    await insertSets(workoutExerciseId, 2)
+
+    expect(await bRepo.removeExercise(workoutExerciseId)).toEqual({ ok: true })
+    expect((await aRepo.get(workoutId))?.exercises.map((item) => item.id)).toEqual([workoutExerciseId, rowItem])
+
+    expect(await aRepo.removeExercise(workoutExerciseId)).toEqual({ ok: true })
+    expect(await aRepo.removeExercise(workoutExerciseId)).toEqual({ ok: true })
+
+    expect((await aRepo.get(workoutId))?.exercises.map((item) => item.id)).toEqual([rowItem])
+    const sets = await a.client.from('sets').select('id').eq('workout_exercise_id', workoutExerciseId)
+    expect(sets.data).toEqual([])
+  })
+
+  it('reorderExercises rewrites positions 0..n−1; anything but the exact current ids is invalid; B is refused', async () => {
+    const { workoutId, workoutExerciseId: bench } = await startWithOneExercise()
+    const rowExercise = await createCustomExercise('Contract test: row')
+    const row = crypto.randomUUID()
+    const curl = crypto.randomUUID()
+    await aRepo.addExercise(workoutId, rowExercise, row)
+    await aRepo.addExercise(workoutId, rowExercise, curl)
+
+    expect(await aRepo.reorderExercises(workoutId, [curl, bench])).toEqual({ ok: false, error: 'invalid-input' })
+    expect(await aRepo.reorderExercises(workoutId, [curl, bench, bench])).toEqual({ ok: false, error: 'invalid-input' })
+    expect(await aRepo.reorderExercises(workoutId, [curl, bench, row, crypto.randomUUID()])).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect(await bRepo.reorderExercises(workoutId, [curl, row, bench])).toEqual({ ok: false, error: 'not-found' })
+    expect((await aRepo.get(workoutId))?.exercises.map((item) => item.id)).toEqual([bench, row, curl])
+
+    expect(await aRepo.reorderExercises(workoutId, [curl, bench, row])).toEqual({ ok: true })
+
+    const tree = await aRepo.get(workoutId)
+    expect(tree?.exercises.map((item) => [item.id, item.position, item.targetSets])).toEqual([
+      [curl, 0, null],
+      [bench, 1, 3],
+      [row, 2, null],
+    ])
+  })
+
   it('discard refuses a finished workout', async () => {
     const id = await insertWorkout(a, { startedAt: '2026-03-01T17:00:00+00:00', endedAt: '2026-03-01T18:00:00+00:00' })
 

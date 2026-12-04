@@ -39,6 +39,7 @@ export function TodayScreen({
           key={workout.workout.id}
           workout={workout.workout}
           repository={workoutRepository}
+          library={library}
           onDiscard={workout.discard}
         />
       </div>

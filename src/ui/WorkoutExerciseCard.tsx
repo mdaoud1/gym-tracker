@@ -40,10 +40,20 @@ function toNumber(text: string): number {
 export function WorkoutExerciseCard({
   item,
   onLogSet,
+  isFirst,
+  isLast,
+  onMove,
+  onRemove,
 }: {
   item: WorkoutExercise
   onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
+  isFirst: boolean
+  isLast: boolean
+  onMove: (offset: -1 | 1) => void
+  onRemove: () => void
 }) {
+  // Removing an exercise with logged sets asks first (inline, under the header).
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
   // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
   const [draft, setDraft] = useState<Draft | null>(null)
   const [failures, setFailures] = useState<SetInputFailure[]>([])
@@ -107,7 +117,56 @@ export function WorkoutExerciseCard({
         {item.exerciseArchived && (
           <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
         )}
+        <button
+          type="button"
+          aria-label={`Move ${item.exerciseName} up`}
+          disabled={isFirst}
+          onClick={() => onMove(-1)}
+          className={iconButton}
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          aria-label={`Move ${item.exerciseName} down`}
+          disabled={isLast}
+          onClick={() => onMove(1)}
+          className={iconButton}
+        >
+          ↓
+        </button>
+        <button
+          type="button"
+          aria-label={`Remove ${item.exerciseName}`}
+          onClick={() => (item.sets.length > 0 ? setConfirmingRemove(true) : onRemove())}
+          className={`${iconButton} text-red-400`}
+        >
+          ✕
+        </button>
       </div>
+      {confirmingRemove && (
+        <div role="alertdialog" aria-label={`Remove ${item.exerciseName}`} className="flex flex-col gap-2 rounded-lg bg-zinc-950 p-3">
+          <p className="text-sm">
+            Remove {item.exerciseName} and its {item.sets.length} logged {item.sets.length === 1 ? 'set' : 'sets'}?
+          </p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirmingRemove(false)}
+              className="min-h-11 flex-1 rounded-lg bg-zinc-800 px-4 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="min-h-11 flex-1 rounded-lg bg-red-500 px-4 font-semibold text-zinc-950"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
       {item.targetSets !== null && item.targetReps !== null && (
         <p className="text-sm text-zinc-400 tabular-nums">
           Target {item.targetSets} × {item.targetReps} · {workingSets} / {item.targetSets} sets

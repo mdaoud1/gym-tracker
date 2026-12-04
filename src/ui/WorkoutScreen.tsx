@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import type { Workout, WorkoutRepository, WorkoutWriteError } from '../data/index.ts'
+import type { Exercise } from '../data/index.ts'
+import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
+import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
+import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
 
@@ -18,10 +22,12 @@ const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
 export function WorkoutScreen({
   workout: loaded,
   repository,
+  library,
   onDiscard,
 }: {
   workout: Workout
   repository: WorkoutRepository
+  library: ExerciseLibrary
   onDiscard: () => Promise<WorkoutWriteError | null>
 }) {
   const { session, state } = useWorkoutSession(repository, loaded)
@@ -33,11 +39,24 @@ export function WorkoutScreen({
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {workout.exercises.map((item) => (
-            <WorkoutExerciseCard key={item.id} item={item} onLogSet={(input) => session.logSet(item.id, input)} />
+          {workout.exercises.map((item, index) => (
+            <WorkoutExerciseCard
+              key={item.id}
+              item={item}
+              onLogSet={(input) => session.logSet(item.id, input)}
+              isFirst={index === 0}
+              isLast={index === workout.exercises.length - 1}
+              onMove={(offset) => session.moveExercise(item.id, offset)}
+              onRemove={() => session.removeExercise(item.id)}
+            />
           ))}
         </ul>
       )}
+      <AddExerciseControl
+        library={library}
+        targetName={workout.splitDayName ?? 'workout'}
+        onAdd={(exercise) => session.addExercise(exercise)}
+      />
       {workout.endedAt === null && <DiscardControl onDiscard={onDiscard} />}
     </section>
   )
@@ -100,5 +119,76 @@ function DiscardControl({ onDiscard }: { onDiscard: () => Promise<WorkoutWriteEr
         </button>
       </div>
     </div>
+  )
+}
+
+const overlay =
+  'fixed inset-0 overflow-y-auto overscroll-contain bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100'
+
+/**
+ * "Add exercise": the shared exercise picker over the workout, and the custom exercise form over that.
+ * A pick is added at once (the session saves it in the background), so the picker closes right away.
+ */
+function AddExerciseControl({
+  library,
+  targetName,
+  onAdd,
+}: {
+  library: ExerciseLibrary
+  targetName: string
+  onAdd: (exercise: Exercise) => void
+}) {
+  const [picking, setPicking] = useState(false)
+  // The custom exercise form, opened from the picker with the search text as its name.
+  const [customName, setCustomName] = useState<string | null>(null)
+  const showForm = picking && customName !== null && library.status === 'ready'
+
+  function add(exercise: Exercise | undefined) {
+    if (!exercise) return
+    onAdd(exercise)
+    setCustomName(null)
+    setPicking(false)
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setCustomName(null)
+          setPicking(true)
+        }}
+        className="min-h-11 self-start rounded-lg bg-zinc-800 px-5 font-semibold text-emerald-400"
+      >
+        + Add exercise
+      </button>
+      {picking && (
+        <div inert={showForm} className={`${overlay} z-30`}>
+          <ExercisePickerScreen
+            library={library}
+            splitDayName={targetName}
+            adding={false}
+            error={null}
+            onPick={(exerciseId) =>
+              add(library.status === 'ready' ? library.exercises.find((exercise) => exercise.id === exerciseId) : undefined)
+            }
+            onCreateCustom={setCustomName}
+            onCancel={() => setPicking(false)}
+          />
+        </div>
+      )}
+      {showForm && (
+        <div className={`${overlay} z-40`}>
+          <ExerciseFormScreen
+            title="New exercise"
+            backLabel="Cancel"
+            initial={blankInput(customName ?? '')}
+            onSave={library.createCustom}
+            onSaved={add}
+            onCancel={() => setCustomName(null)}
+          />
+        </div>
+      )}
+    </>
   )
 }
