@@ -4,11 +4,11 @@
 
 **Blocked by:** 01 (Scaffold app runnable on iPhone)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] vite-plugin-pwa configured: name "Gym Tracker", short name "Gym", `display: standalone`, portrait, dark theme colour
-- [ ] Placeholder icons at the sizes the manifest and iOS need, including an apple-touch-icon (to be replaced in phase 6)
-- [ ] iOS standalone web-app meta tags and status bar style set
-- [ ] Layout pads with the safe-area insets
-- [ ] Manual check: Add to Home Screen over `--host` shows the right name and icon and launches full screen. A service worker that doesn't register over LAN HTTP is expected, not a failure.
-- [ ] `tsc --noEmit` and `vitest run` pass
+- [x] vite-plugin-pwa configured: name "Gym Tracker", short name "Gym", `display: standalone`, portrait, dark theme colour
+- [x] Placeholder icons at the sizes the manifest and iOS need, including an apple-touch-icon (to be replaced in phase 6)
+- [x] iOS standalone web-app meta tags and status bar style set
+- [x] Layout pads with the safe-area insets
+- [ ] Manual check (owner to confirm): Add to Home Screen over `--host` shows the right name and icon and launches full screen. A service worker that doesn't register over LAN HTTP is expected, not a failure.
+- [x] `tsc --noEmit` and `vitest run` pass
