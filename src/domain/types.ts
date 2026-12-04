@@ -44,6 +44,25 @@ export type SetPrs = {
   badge: PrType | null
 }
 
+/** One set as it appears in the PR list. */
+export type PrEntry = {
+  weightLb: number
+  reps: number
+  completedAt: string
+}
+
+/** An exercise's PR list: the sets that currently hold each record, plus the 1RM history. */
+export type PrList = {
+  /** The current heaviest holder, or null. */
+  heaviest: PrEntry | null
+  /** The current 1RM holder, or null. */
+  oneRepMax: PrEntry | null
+  /** The current most-reps holders, one per weight, heaviest weight first. */
+  mostReps: PrEntry[]
+  /** Compound exercises only: every 1RM PR set, oldest first. Empty for isolation. */
+  oneRepMaxHistory: PrEntry[]
+}
+
 /** The heaviest working set ever logged for an exercise. */
 export type HeaviestEver = {
   weightLb: number
