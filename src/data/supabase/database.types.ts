@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      exercises: {
+        Row: {
+          archived_at: string | null
+          equipment: string | null
+          id: string
+          image_url: string | null
+          instructions: string | null
+          is_compound: boolean
+          name: string
+          owner_id: string | null
+          primary_muscles: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          equipment?: string | null
+          id?: string
+          image_url?: string | null
+          instructions?: string | null
+          is_compound?: boolean
+          name: string
+          owner_id?: string | null
+          primary_muscles?: string[]
+        }
+        Update: {
+          archived_at?: string | null
+          equipment?: string | null
+          id?: string
+          image_url?: string | null
+          instructions?: string | null
+          is_compound?: boolean
+          name?: string
+          owner_id?: string | null
+          primary_muscles?: string[]
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -27,6 +64,101 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+        }
+        Relationships: []
+      }
+      split_day_exercises: {
+        Row: {
+          exercise_id: string
+          id: string
+          position: number
+          split_day_id: string
+          target_reps: number
+          target_sets: number
+        }
+        ComputedFields: never
+        Insert: {
+          exercise_id: string
+          id?: string
+          position: number
+          split_day_id: string
+          target_reps: number
+          target_sets: number
+        }
+        Update: {
+          exercise_id?: string
+          id?: string
+          position?: number
+          split_day_id?: string
+          target_reps?: number
+          target_sets?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "split_day_exercises_exercise_id_fkey"
+            columns: ["exercise_id"]
+            isOneToOne: false
+            referencedRelation: "exercises"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "split_day_exercises_split_day_id_fkey"
+            columns: ["split_day_id"]
+            isOneToOne: false
+            referencedRelation: "split_days"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      split_days: {
+        Row: {
+          id: string
+          name: string
+          position: number
+          split_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          name: string
+          position: number
+          split_id: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          position?: number
+          split_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "split_days_split_id_fkey"
+            columns: ["split_id"]
+            isOneToOne: false
+            referencedRelation: "splits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      splits: {
+        Row: {
+          id: string
+          is_active: boolean
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          is_active?: boolean
+          name: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          is_active?: boolean
+          name?: string
+          user_id?: string
         }
         Relationships: []
       }
