@@ -4,9 +4,9 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `WorkoutRepository.addExercise` (client id, end position, null targets), `removeExercise` and `reorderExercises` (full order, positions 0..n−1 in one write; anything other than exactly the current ids is `invalid-input`).
-- [ ] All three go through the session queue optimistically.
-- [ ] Session tests and contract tests for add, remove and reorder, including B being unable to change A's workout.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] `WorkoutRepository.addExercise` (client id, end position, null targets), `removeExercise` and `reorderExercises` (full order, positions 0..n−1 in one write; anything other than exactly the current ids is `invalid-input`).
+- [x] All three go through the session queue optimistically.
+- [x] Session tests and contract tests for add, remove and reorder, including B being unable to change A's workout.
+- [x] `tsc --noEmit` and `vitest run` pass.
