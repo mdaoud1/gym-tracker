@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04, 07
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Domain target validation: target sets and reps are whole numbers from 1 to an upper bound (e.g. 99); defaults 3 sets × 10 reps live in the domain. Vitest tests through the entry point.
 - [x] `SplitRepository` add (appended, default targets), update targets, remove, reorder split day exercises (full id order, positions 0..n−1, one request).

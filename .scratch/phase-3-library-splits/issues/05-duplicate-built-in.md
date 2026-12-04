@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] `ExerciseRepository.duplicate(builtInId)` returns the new custom, owned by the user, copying muscles, equipment, instructions, `is_compound` and `image_url`; name marks it as a copy (e.g. "<name> (copy)").
 - [x] Contract test: duplicating a seeded built-in creates the custom with copied fields; the built-in is unchanged; duplicating a missing id fails with `not-found`.

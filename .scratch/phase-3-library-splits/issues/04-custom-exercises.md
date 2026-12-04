@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Domain custom exercise input validation: trimmed name not empty, at least one primary muscle, muscles and equipment from the vocabularies; field-level failures in the style of phase 2's set input validation. Vitest tests through the entry point.
 - [x] `ExerciseRepository.createCustom`, `updateCustom`, `archive` with `{ ok, ... } | { ok: false, error }` results (`invalid-input`, `not-found` for missing/not mine/built-in, `not-signed-in`, `unknown`).

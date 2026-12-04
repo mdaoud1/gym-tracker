@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Additive migration creates a public exercise-images Storage bucket; only the service role can write to it (no write policies for `authenticated`/`anon`). Pushed only after the owner approves.
 - [x] Owner-run seed script (Node TypeScript, no new dependency, outside `src/`) reads free-exercise-db from a pinned commit using a service-role key from `.env.local` under a non-`VITE_` name; the empty key name is added to `.env.example`.

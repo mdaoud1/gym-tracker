@@ -4,7 +4,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] `WorkoutRepository` (new, exported from the data layer's public surface) with one read: the user's finished workouts as rotation refs (split day id, ended at).
 - [x] Contract tests: returns only finished workouts of the signed-in user (in-progress excluded); B never sees A's workouts.

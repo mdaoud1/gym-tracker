@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] `SplitRepository` add, rename, delete split day; reorder takes the full new order of ids and rewrites positions 0..n−1 in a single request; adds append at the end; deletes don't renumber.
 - [x] Contract tests: reorder produces the requested order; deleting a split day leaves an existing finished workout in place with a null split day; B can't add to, reorder or delete A's split days.

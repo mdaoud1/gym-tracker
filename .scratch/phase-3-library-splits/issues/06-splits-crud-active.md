@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Additive migration adds `set_active_split(split_id)` (security invoker): in one transaction makes the given split the caller's only active split; null leaves none active; fails for another user's split. Pushed only after the owner approves.
 - [x] `SplitRepository.list()` returns plain split trees (split → split days by position → split day exercises by position, with exercise name and archived flag); exported from the data layer's public surface.

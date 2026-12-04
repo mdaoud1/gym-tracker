@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Domain exports the muscle (17, dataset values) and equipment vocabularies as plain constant lists.
 - [x] Domain `searchExercises(exercises, query, muscle | null)`: excludes archived; case-insensitive; every whitespace-separated word must appear in the name, any order; muscle filter keeps exercises whose primary muscles include it; names starting with the full query first, then alphabetical, ties by id; empty query + no muscle → all non-archived alphabetically.

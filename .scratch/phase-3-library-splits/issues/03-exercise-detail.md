@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (by-hand iPhone check pending)
 
 - [x] Detail screen shows image (or a placeholder when there is none), name, primary muscles, equipment (omitted when null), compound/isolation, and instructions as numbered steps (omitted when null).
 - [x] Back returns to the Exercises list in the same state.
