@@ -212,6 +212,35 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       return error ? { ok: false, error: 'unknown' } : { ok: true }
     },
 
+    async saveTimer(workoutId, timer) {
+      const validTotal = (seconds: number) => Number.isInteger(seconds) && seconds >= 0
+      if (
+        (timer.phase !== 'active' && timer.phase !== 'rest') ||
+        Number.isNaN(Date.parse(timer.phaseStartedAt)) ||
+        !validTotal(timer.activeSeconds) ||
+        !validTotal(timer.restSeconds)
+      ) {
+        return { ok: false, error: 'invalid-input' }
+      }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Only an in-progress workout; RLS hides other users' workouts, so those update no row.
+      const { data, error } = await client
+        .from('workouts')
+        .update({
+          timer_phase: timer.phase,
+          phase_started_at: timer.phaseStartedAt,
+          active_seconds: timer.activeSeconds,
+          rest_seconds: timer.restSeconds,
+        })
+        .eq('id', workoutId)
+        .is('ended_at', null)
+        .select('id')
+      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+      if (error) return { ok: false, error: 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
     async discard(workoutId) {
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 

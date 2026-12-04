@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkoutSession, type WorkoutSessionDeps } from './workoutSession.ts'
 import type { NewWorkoutSet, Workout, WorkoutRepository, WorkoutWriteResult } from './workoutRepository.ts'
+import type { TimerState } from '../domain/index.ts'
 
 const NOW = '2026-05-01T17:10:00.000Z'
 
@@ -65,6 +66,11 @@ function fakeRepository() {
   }[] = []
   const exerciseWrite = (call: ExerciseWriteCall) =>
     new Promise<WorkoutWriteResult>((resolve) => exerciseCalls.push({ call, settle: resolve }))
+  const timerSaves: {
+    workoutId: string
+    timer: TimerState
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
   const unused = () => Promise.reject(new Error('not used by the session'))
   const repository: WorkoutRepository = {
     listFinished: unused,
@@ -76,8 +82,9 @@ function fakeRepository() {
     addExercise: (workoutId, exerciseId, id) => exerciseWrite({ kind: 'addExercise', workoutId, exerciseId, id }),
     removeExercise: (workoutExerciseId) => exerciseWrite({ kind: 'removeExercise', workoutExerciseId }),
     reorderExercises: (workoutId, ids) => exerciseWrite({ kind: 'reorderExercises', workoutId, ids }),
+    saveTimer: (workoutId, timer) => new Promise((resolve) => timerSaves.push({ workoutId, timer, settle: resolve })),
   }
-  return { repository, calls, exerciseCalls }
+  return { repository, calls, exerciseCalls, timerSaves }
 }
 
 function setup(initial: Workout = workout()) {
@@ -93,7 +100,7 @@ function setup(initial: Workout = workout()) {
     newId: () => `id-${++id}`,
   }
   const session = createWorkoutSession(initial, deps)
-  return { session, calls: fake.calls, exerciseCalls: fake.exerciseCalls }
+  return { session, calls: fake.calls, exerciseCalls: fake.exerciseCalls, timerSaves: fake.timerSaves }
 }
 
 type ExerciseWriteCall =
@@ -377,5 +384,44 @@ describe('Workout session: workout exercises', () => {
     expect(session.getState()).toBe(before)
     await flush()
     expect(exerciseCalls).toEqual([])
+  })
+})
+
+describe('Workout session: Rest/Active timer', () => {
+  it('flips the phase at once: the open phase closes into its total and the new one starts now', () => {
+    const { session } = setup()
+
+    session.toggleTimer()
+
+    // Active since 17:00, toggled at 17:10.
+    expect(session.getState().workout.timer).toEqual({
+      phase: 'rest',
+      phaseStartedAt: NOW,
+      activeSeconds: 600,
+      restSeconds: 0,
+    })
+  })
+
+  it('saves each toggle through the queue, after the writes made before it', async () => {
+    const { session, calls, timerSaves } = setup()
+
+    session.logSet('we-bench', { weightLb: 135, reps: 5, rpe: null, isWarmup: false })
+    session.toggleTimer()
+    await flush()
+    expect(timerSaves).toEqual([])
+    expect(session.getState().pendingWrites).toBe(2)
+
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(timerSaves.map(({ workoutId, timer }) => ({ workoutId, timer }))).toEqual([
+      {
+        workoutId: 'w1',
+        timer: { phase: 'rest', phaseStartedAt: NOW, activeSeconds: 600, restSeconds: 0 },
+      },
+    ])
+
+    timerSaves[0]?.settle({ ok: true })
+    await flush()
+    expect(session.getState().pendingWrites).toBe(0)
   })
 })

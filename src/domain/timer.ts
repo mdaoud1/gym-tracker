@@ -36,6 +36,14 @@ export function finishTimer(state: TimerState, now: string): TimerTotals {
   return closePhase(state, now)
 }
 
+/** Whole seconds as `m:ss` under an hour, `h:mm:ss` from an hour. */
+export function formatDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const secs = String(seconds % 60).padStart(2, '0')
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`
+}
+
 function closePhase(state: TimerState, now: string): TimerTotals {
   const elapsed = currentPhaseElapsed(state, now)
   const { activeSeconds, restSeconds } = state

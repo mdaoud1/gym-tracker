@@ -6,6 +6,7 @@ import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
+import { TimerHeader } from './TimerHeader.tsx'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   'invalid-input': "Couldn't discard the workout.",
@@ -35,6 +36,7 @@ export function WorkoutScreen({
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
+      <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
       {workout.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (

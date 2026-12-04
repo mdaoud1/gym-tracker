@@ -19,6 +19,7 @@
 // Current limits: a failed write is dropped (no retry, no rollback). Nothing is persisted locally.
 import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import { moveItem, nextPosition } from '../domain/index.ts'
+import { toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
@@ -42,11 +43,11 @@ export type WorkoutSessionDeps = {
   newId: () => string
 }
 
-/** The item a queued write saves. Later tickets add exercises, the timer and notes. */
-export type WriteTarget = { kind: 'set'; id: string } | { kind: 'exercise'; id: string }
-
 /** A library exercise to add to the workout: what the exercise card shows before the write is saved. */
 export type ExerciseToAdd = { id: string; name: string; isCompound: boolean; equipment: string | null }
+
+/** The item a queued write saves. Later tickets add notes. */
+export type WriteTarget = { kind: 'set'; id: string } | { kind: 'exercise'; id: string } | { kind: 'timer' }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -73,6 +74,8 @@ export type WorkoutSession = {
    * full order. False (nothing changed or saved) when it can't move that way.
    */
   moveExercise(workoutExerciseId: string, offset: -1 | 1): boolean
+  /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
+  toggleTimer(): void
 }
 
 type QueuedWrite = {
@@ -190,6 +193,13 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       const ids = exercises.map((item) => item.id)
       enqueue({ kind: 'exercise', id: workoutExerciseId }, () => deps.repository.reorderExercises(workoutId, ids))
       return true
+    },
+
+    toggleTimer() {
+      const { id } = state.workout
+      const timer = toggleTimer(state.workout.timer, deps.now().toISOString())
+      setWorkout({ ...state.workout, timer })
+      enqueue({ kind: 'timer' }, () => deps.repository.saveTimer(id, timer))
     },
   }
 }

@@ -4,11 +4,11 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Domain `formatDuration(seconds)`: `m:ss` under an hour, `h:mm:ss` from an hour. Tested.
-- [ ] `WorkoutRepository.saveTimer(workoutId, timerState)`.
-- [ ] The UI uses `toggleTimer`, `currentPhaseElapsed` and `runningTotals` with the device clock. A 1 s interval only triggers re-renders.
-- [ ] Session test: toggle is optimistic and queued. Contract test: saved timer state reads back.
-- [ ] Hand check: lock the phone or kill the app during Rest, reopen, and the elapsed time is right.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] Domain `formatDuration(seconds)`: `m:ss` under an hour, `h:mm:ss` from an hour. Tested.
+- [x] `WorkoutRepository.saveTimer(workoutId, timerState)`.
+- [x] The UI uses `toggleTimer`, `currentPhaseElapsed` and `runningTotals` with the device clock. A 1 s interval only triggers re-renders.
+- [x] Session test: toggle is optimistic and queued. Contract test: saved timer state reads back.
+- [ ] Hand check: lock the phone or kill the app during Rest, reopen, and the elapsed time is right. (Owner, on the iPhone.)
+- [x] `tsc --noEmit` and `vitest run` pass.
