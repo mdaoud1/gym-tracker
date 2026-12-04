@@ -26,6 +26,7 @@ export function NotSavedMarker({ onRetryNow }: { onRetryNow: () => void }) {
 
 const ITEM_TEXT: Record<WriteTarget['kind'], string> = {
   set: 'set',
+  timer: 'timer change',
 }
 
 const REJECTION_TEXT: Record<WorkoutWriteError, string> = {

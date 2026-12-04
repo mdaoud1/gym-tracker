@@ -25,6 +25,7 @@
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
 import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
@@ -50,7 +51,7 @@ export type WorkoutSessionDeps = {
 }
 
 /** The item a queued write saves. Later tickets add exercises, the timer and notes. */
-export type WriteTarget = { kind: 'set'; id: string }
+export type WriteTarget = { kind: 'set'; id: string } | { kind: 'timer' }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -84,6 +85,8 @@ export type WorkoutSession = {
   retryNow(): void
   /** Clears `rejection` once the user has seen it. */
   dismissRejection(): void
+  /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
+  toggleTimer(): void
 }
 
 const FIRST_RETRY_MS = 1000
@@ -99,7 +102,12 @@ const NOT_SAVED_AFTER_FAILURES = 3
 
 /** Whether `target` is marked "not saved" in `state`. */
 export function isNotSaved(state: WorkoutSessionState, target: WriteTarget): boolean {
-  return state.notSaved.some((item) => item.kind === target.kind && item.id === target.id)
+  return state.notSaved.some((item) => targetKey(item) === targetKey(target))
+}
+
+/** Identifies a write target, whatever its kind ("set:<id>", "timer"). */
+function targetKey(target: WriteTarget): string {
+  return 'id' in target ? `${target.kind}:${target.id}` : target.kind
 }
 
 /**
@@ -164,7 +172,7 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     const notSaved: WriteTarget[] = []
     if (headFailures >= NOT_SAVED_AFTER_FAILURES) {
       for (const write of queue) {
-        const seen = notSaved.some((item) => item.kind === write.target.kind && item.id === write.target.id)
+        const seen = notSaved.some((item) => targetKey(item) === targetKey(write.target))
         if (!seen) notSaved.push(write.target)
       }
     }
@@ -273,6 +281,13 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         }),
       )
       return { ok: true, setId: set.id }
+    },
+
+    toggleTimer() {
+      const { id } = state.workout
+      const timer = toggleTimer(state.workout.timer, deps.now().toISOString())
+      setWorkout({ ...state.workout, timer })
+      enqueue({ kind: 'timer' }, () => deps.repository.saveTimer(id, timer))
     },
   }
 }

@@ -356,6 +356,34 @@ describe('WorkoutRepository', () => {
     expect(sets.data).toEqual([])
   })
 
+  it("saveTimer stores phase, phase start and totals; B can't save A's timer; a finished workout's timer is refused", async () => {
+    const started = await start(aRepo, null, '2026-05-01T17:00:00+00:00')
+    if (!started.ok) throw new Error(`start failed: ${started.error}`)
+    const timer = {
+      phase: 'rest' as const,
+      phaseStartedAt: '2026-05-01T17:12:34+00:00',
+      activeSeconds: 754,
+      restSeconds: 0,
+    }
+
+    expect(await aRepo.saveTimer(started.workoutId, timer)).toEqual({ ok: true })
+    expect(await bRepo.saveTimer(started.workoutId, { ...timer, restSeconds: 99 })).toEqual({
+      ok: false,
+      error: 'not-found',
+    })
+    expect(await aRepo.saveTimer(started.workoutId, { ...timer, activeSeconds: -1 })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect((await aRepo.get(started.workoutId))?.timer).toEqual(timer)
+
+    const finished = await insertWorkout(a, {
+      startedAt: '2026-03-01T17:00:00+00:00',
+      endedAt: '2026-03-01T18:00:00+00:00',
+    })
+    expect(await aRepo.saveTimer(finished, timer)).toEqual({ ok: false, error: 'not-found' })
+  })
+
   it('discard refuses a finished workout', async () => {
     const id = await insertWorkout(a, { startedAt: '2026-03-01T17:00:00+00:00', endedAt: '2026-03-01T18:00:00+00:00' })
 

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { isNotSaved, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
-import { RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
+import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
+import { TimerHeader } from './TimerHeader.tsx'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   'invalid-input': "Couldn't discard the workout.",
@@ -32,6 +33,12 @@ export function WorkoutScreen({
       {state.hasUnsaved && <UnsavedBanner />}
       {state.rejection && <RejectionAlert rejection={state.rejection} onDismiss={session.dismissRejection} />}
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
+      <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
+      {isNotSaved(state, { kind: 'timer' }) && (
+        <div className="flex justify-end">
+          <NotSavedMarker onRetryNow={session.retryNow} />
+        </div>
+      )}
       {workout.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
