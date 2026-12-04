@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentPhaseElapsed, finishTimer, runningTotals, startTimer, toggleTimer } from './index.ts'
+import { currentPhaseElapsed, finishTimer, formatDuration, runningTotals, startTimer, toggleTimer } from './index.ts'
 
 const T0 = '2026-06-01T10:00:00.000Z'
 
@@ -114,5 +114,20 @@ describe('Rest/Active timer', () => {
         restSeconds: 7200,
       })
     })
+  })
+})
+
+describe('formatDuration', () => {
+  it('shows m:ss under an hour, seconds zero-padded', () => {
+    expect(formatDuration(0)).toBe('0:00')
+    expect(formatDuration(5)).toBe('0:05')
+    expect(formatDuration(90)).toBe('1:30')
+    expect(formatDuration(3599)).toBe('59:59')
+  })
+
+  it('shows h:mm:ss from an hour, minutes and seconds zero-padded', () => {
+    expect(formatDuration(3600)).toBe('1:00:00')
+    expect(formatDuration(3 * 3600 + 5 * 60 + 7)).toBe('3:05:07')
+    expect(formatDuration(12 * 3600 + 34 * 60 + 56)).toBe('12:34:56')
   })
 })

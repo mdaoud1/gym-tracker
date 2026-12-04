@@ -74,6 +74,12 @@ export type WorkoutRepository = {
    * refuses (see `validateSetInput`); `not-found` when the workout exercise isn't the user's.
    */
   logSet(set: NewWorkoutSet): Promise<WorkoutWriteResult>
+  /**
+   * Saves the timer state (phase, phase start, closed-phase totals) on an in-progress workout. Idempotent.
+   * `invalid-input` for an unparseable phase start or negative/fractional totals; `not-found` when the
+   * workout is missing, finished or not the user's.
+   */
+  saveTimer(workoutId: string, timer: TimerState): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
 }
