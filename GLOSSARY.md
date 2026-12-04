@@ -70,7 +70,7 @@ _Avoid_: Mode, interval
 A working set of exactly 1 rep.
 
 **PR**:
-A working set that beat every earlier working set on the same exercise in one of three ways: **heaviest weight** (most weight on any set), **most reps** at that exact weight, or **1RM** (heaviest single, compared only with earlier singles).
+A working set that beat every earlier working set on the same exercise in one of three ways: **heaviest weight** (most weight on any set), **most reps** at that exact weight, or **1RM** (heaviest single, compared only with earlier singles). The first working set ever on an exercise is a heaviest PR and the first single ever is a 1RM PR; a most-reps PR needs at least one earlier working set at that exact weight. Ties never count: the earlier set keeps the PR.
 _Avoid_: Record, personal best, PB, max
 
 **1RM**:

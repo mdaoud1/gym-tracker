@@ -1,0 +1,54 @@
+import { compareSetsEarliestFirst, compareWorkoutsEarliestFirst, epochMs } from './ordering.ts'
+import type { HistorySet, LastTime, SetSummary, WorkoutRef } from './types.ts'
+
+/**
+ * The sets from the latest finished workout (other than the viewed one, started before it)
+ * with at least one logged set of the exercise, ordered by workout-exercise position then
+ * set number. Warm-ups are included. Nothing when there is no such workout. Workouts with the
+ * same started-at are told apart by workout id (the later id counts as later), as in progress.
+ */
+export function lastTime(history: readonly HistorySet[], viewed: WorkoutRef): LastTime | null {
+  const viewedStart = epochMs(viewed.startedAt)
+  let latest: HistorySet | null = null
+  for (const set of history) {
+    const earlierFinished =
+      set.workoutEndedAt !== null &&
+      set.workoutId !== viewed.id &&
+      epochMs(set.workoutStartedAt) < viewedStart
+    if (!earlierFinished) continue
+    if (latest === null || compareWorkoutsEarliestFirst(set, latest) > 0) latest = set
+  }
+  if (latest === null) return null
+
+  const workoutId = latest.workoutId
+  const sets = history
+    .filter((set) => set.workoutId === workoutId)
+    .sort((a, b) => a.workoutExercisePosition - b.workoutExercisePosition || a.setNumber - b.setNumber)
+  return { workoutStartedAt: latest.workoutStartedAt, sets }
+}
+
+/**
+ * The heaviest working set over the whole history, including the in-progress workout.
+ * Ties go to more reps, then the earlier set. Nothing when there are no working sets.
+ */
+export function heaviestEver(history: readonly HistorySet[]): SetSummary | null {
+  let heaviest: HistorySet | null = null
+  for (const set of history) {
+    if (set.isWarmup) continue
+    if (heaviest === null || isHeavierSet(set, heaviest)) heaviest = set
+  }
+  if (heaviest === null) return null
+  return summarizeSet(heaviest)
+}
+
+/** The weight, reps and completed-at of a set. */
+export function summarizeSet(set: HistorySet): SetSummary {
+  return { weightLb: set.weightLb, reps: set.reps, completedAt: set.completedAt }
+}
+
+/** Heavier weight wins; ties go to more reps, then the earlier set. */
+function isHeavierSet(candidate: HistorySet, current: HistorySet): boolean {
+  if (candidate.weightLb !== current.weightLb) return candidate.weightLb > current.weightLb
+  if (candidate.reps !== current.reps) return candidate.reps > current.reps
+  return compareSetsEarliestFirst(candidate, current) < 0
+}
