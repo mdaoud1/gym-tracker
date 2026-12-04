@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import type { AuthRepository, AuthSession } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import { SplitEditor } from './SplitEditorScreen.tsx'
+import { SignOutFooter } from './SignOutFooter.tsx'
 import { SplitList } from './SplitListScreen.tsx'
 import { addExerciseErrorMessages } from './splitShared.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
@@ -16,7 +18,17 @@ type PickerTarget = { splitId: string; splitDayId: string }
  * The Splits tab's screen stack: the split list or one open split, the exercise picker on top, and the
  * custom exercise form on top of that. Lower screens stay mounted, so Back returns with scroll intact.
  */
-export function SplitsScreen({ splits, library }: { splits: SplitsState; library: ExerciseLibrary }) {
+export function SplitsScreen({
+  splits,
+  library,
+  session,
+  auth,
+}: {
+  splits: SplitsState
+  library: ExerciseLibrary
+  session: AuthSession
+  auth: AuthRepository
+}) {
   // The open split stays open across tab switches (this tab stays mounted).
   const [openSplitId, setOpenSplitId] = useState<string | null>(null)
   const [picker, setPicker] = useState<PickerTarget | null>(null)
@@ -60,7 +72,13 @@ export function SplitsScreen({ splits, library }: { splits: SplitsState; library
             onBack={() => setOpenSplitId(null)}
           />
         ) : (
-          <SplitList splits={splits} onOpen={setOpenSplitId} />
+          // Sign-out sits at the bottom of the split list (pushed down when the list is short).
+          <div className="flex min-h-full flex-col">
+            <SplitList splits={splits} onOpen={setOpenSplitId} />
+            <div className="mt-auto">
+              <SignOutFooter session={session} auth={auth} />
+            </div>
+          </div>
         )}
       </div>
       {pickerDay && (
