@@ -6,6 +6,7 @@ import type { CustomExerciseInput } from '../domain/index.ts'
 export type ExerciseLibraryActions = {
   createCustom(input: CustomExerciseInput): Promise<ExerciseWriteResult>
   updateCustom(id: string, input: CustomExerciseInput): Promise<ExerciseWriteResult>
+  duplicate(builtInId: string): Promise<ExerciseWriteResult>
   archive(id: string): Promise<ExerciseWriteResult>
 }
 
@@ -51,6 +52,7 @@ export function useExerciseLibrary(repository: ExerciseRepository): ExerciseLibr
     return {
       createCustom: (input) => remember(repository.createCustom(input)),
       updateCustom: (id, input) => remember(repository.updateCustom(id, input)),
+      duplicate: (builtInId) => remember(repository.duplicate(builtInId)),
       archive: (id) => remember(repository.archive(id)),
     }
   }, [repository])

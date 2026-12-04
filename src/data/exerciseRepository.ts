@@ -31,6 +31,11 @@ export type ExerciseRepository = {
   createCustom(input: CustomExerciseInput): Promise<ExerciseWriteResult>
   /** Replaces one of the user's custom exercises' fields. Its image and archived state are kept. */
   updateCustom(id: string, input: CustomExerciseInput): Promise<ExerciseWriteResult>
+  /**
+   * Copies a built-in into a new custom exercise owned by the user: same muscles, equipment,
+   * instructions, compound flag and image, named "<name> (copy)". `not-found` unless the id is a built-in.
+   */
+  duplicate(builtInId: string): Promise<ExerciseWriteResult>
   /** Deletes one of the user's custom exercises by archiving it: hidden from search, history kept. */
   archive(id: string): Promise<ExerciseWriteResult>
 }

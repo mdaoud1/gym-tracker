@@ -37,6 +37,12 @@ export function ExercisesTab({ library }: { library: ExerciseLibrary }) {
             onEdit={() => setForm({ kind: 'edit', exerciseId: open.id })}
             onArchive={() => ready.archive(open.id)}
             onArchived={() => setOpenId(null)}
+            onDuplicate={() => ready.duplicate(open.id)}
+            onDuplicated={(copy) => {
+              // The copy's detail goes under its edit form, so Cancel or Save lands on the copy.
+              setOpenId(copy.id)
+              setForm({ kind: 'edit', exerciseId: copy.id })
+            }}
           />
         </div>
       )}

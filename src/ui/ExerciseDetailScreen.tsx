@@ -16,9 +16,16 @@ const DELETE_ERROR_TEXT: Record<ExerciseWriteError, string> = {
   unknown: "Couldn't delete. Check your connection and try again.",
 }
 
+const DUPLICATE_ERROR_TEXT: Record<ExerciseWriteError, string> = {
+  'invalid-input': "Couldn't duplicate. Try again.",
+  'not-found': "Couldn't duplicate: this exercise no longer exists.",
+  'not-signed-in': "Couldn't duplicate: you're signed out. Sign in again and retry.",
+  unknown: "Couldn't duplicate. Check your connection and try again.",
+}
+
 /**
  * An exercise's details. Active custom exercises also get Edit and Delete (Delete archives,
- * after confirmation); built-ins are read-only and get neither.
+ * after confirmation); built-ins are read-only and get Duplicate (an editable custom copy) instead.
  */
 export function ExerciseDetailScreen(props: {
   exercise: Exercise
@@ -26,10 +33,25 @@ export function ExerciseDetailScreen(props: {
   onEdit: () => void
   onArchive: () => Promise<ExerciseWriteResult>
   onArchived: () => void
+  onDuplicate: () => Promise<ExerciseWriteResult>
+  onDuplicated: (copy: Exercise) => void
 }) {
   const { exercise, onBack } = props
   const instructionSteps = steps(exercise.instructions)
   const editable = !exercise.isBuiltIn && exercise.archivedAt === null
+  const [duplicating, setDuplicating] = useState(false)
+  const [duplicateError, setDuplicateError] = useState<ExerciseWriteError | null>(null)
+
+  async function duplicate() {
+    if (duplicating) return
+    setDuplicating(true)
+    setDuplicateError(null)
+    const result = await props.onDuplicate()
+    setDuplicating(false)
+    if (result.ok) props.onDuplicated(result.exercise)
+    else setDuplicateError(result.error)
+  }
+
   return (
     <div className="flex flex-col pb-6">
       <div className="flex items-center justify-between px-2 pt-2">
@@ -41,7 +63,22 @@ export function ExerciseDetailScreen(props: {
             Edit
           </button>
         )}
+        {exercise.isBuiltIn && (
+          <button
+            type="button"
+            onClick={duplicate}
+            disabled={duplicating}
+            className="min-h-11 px-4 font-semibold text-emerald-400 disabled:text-zinc-500"
+          >
+            {duplicating ? 'Duplicating…' : 'Duplicate'}
+          </button>
+        )}
       </div>
+      {duplicateError && (
+        <p role="alert" className="px-4 pb-2 text-sm text-red-400">
+          {DUPLICATE_ERROR_TEXT[duplicateError]}
+        </p>
+      )}
       {exercise.imageUrl ? (
         <img
           src={exercise.imageUrl}
