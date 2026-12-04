@@ -209,6 +209,39 @@ describe('ExerciseRepository custom exercise writes', () => {
     })
   })
 
+  it('duplicates a built-in into an editable custom copy, leaving the built-in unchanged', async () => {
+    const builtInBefore = (await aRepo.list()).find((exercise) => exercise.id === SEEDED_SQUAT_ID)
+
+    const result = await aRepo.duplicate(SEEDED_SQUAT_ID)
+    if (result.ok) createdIds.push(result.exercise.id)
+
+    if (!builtInBefore) throw new Error('The seeded squat is missing')
+    const expected = {
+      ...builtInBefore,
+      id: expect.any(String),
+      name: 'Barbell Squat (copy)',
+      isBuiltIn: false,
+      archivedAt: null,
+    }
+    expect(result).toEqual({ ok: true, exercise: expected })
+    const copyId = result.ok ? result.exercise.id : ''
+    expect(copyId).not.toBe(SEEDED_SQUAT_ID)
+    const after = await aRepo.list()
+    expect(after.find((exercise) => exercise.id === copyId)).toEqual(expected)
+    expect(after.find((exercise) => exercise.id === SEEDED_SQUAT_ID)).toEqual(builtInBefore)
+    expect(await aRepo.updateCustom(copyId, { ...hackSquat, name: 'Contract test: renamed copy' })).toMatchObject({
+      ok: true,
+    })
+  })
+
+  it("duplicating a missing exercise or a custom fails with not-found", async () => {
+    const custom = await createAsA()
+
+    expect(await aRepo.duplicate('00000000-0000-4000-8000-000000000000')).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.duplicate('not-a-uuid')).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.duplicate(custom.id)).toEqual({ ok: false, error: 'not-found' })
+  })
+
   it.each(['00000000-0000-4000-8000-000000000000', 'not-a-uuid'])(
     'updating or archiving a missing exercise (%s) fails with not-found',
     async (id) => {
@@ -236,5 +269,6 @@ describe('ExerciseRepository custom exercise writes', () => {
     expect(await signedOutRepo.createCustom(hackSquat)).toEqual({ ok: false, error: 'not-signed-in' })
     expect(await signedOutRepo.updateCustom(created.id, hackSquat)).toEqual({ ok: false, error: 'not-signed-in' })
     expect(await signedOutRepo.archive(created.id)).toEqual({ ok: false, error: 'not-signed-in' })
+    expect(await signedOutRepo.duplicate(SEEDED_SQUAT_ID)).toEqual({ ok: false, error: 'not-signed-in' })
   })
 })

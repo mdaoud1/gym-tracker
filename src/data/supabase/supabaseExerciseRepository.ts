@@ -99,6 +99,35 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
       return updateOwn(id, columns)
     },
 
+    async duplicate(builtInId) {
+      const userId = await signedInUserId()
+      if (!userId) return { ok: false, error: 'not-signed-in' }
+      const { data: builtIn, error: readError } = await client
+        .from('exercises')
+        .select(COLUMNS)
+        .eq('id', builtInId)
+        .is('owner_id', null)
+        .maybeSingle()
+      if (readError) return { ok: false, error: readError.code === INVALID_UUID_CODE ? 'not-found' : 'unknown' }
+      if (!builtIn) return { ok: false, error: 'not-found' }
+
+      const { data, error } = await client
+        .from('exercises')
+        .insert({
+          owner_id: userId,
+          name: `${builtIn.name} (copy)`,
+          primary_muscles: builtIn.primary_muscles,
+          equipment: builtIn.equipment,
+          image_url: builtIn.image_url,
+          instructions: builtIn.instructions,
+          is_compound: builtIn.is_compound,
+        })
+        .select(COLUMNS)
+        .single()
+      if (error) return { ok: false, error: 'unknown' }
+      return { ok: true, exercise: toExercise(data) }
+    },
+
     async archive(id) {
       const userId = await signedInUserId()
       if (!userId) return { ok: false, error: 'not-signed-in' }
