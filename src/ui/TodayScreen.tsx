@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { AuthRepository, AuthSession, Exercise, SignOutError, Split, SplitDay } from '../data/index.ts'
-import { nextSplitDay, type FinishedWorkoutRef } from '../domain/index.ts'
+import { todayPlan, type TodayPlan } from '../domain/index.ts'
 import type { FinishedWorkouts } from './useFinishedWorkouts.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
@@ -13,20 +13,7 @@ const errorMessages: Record<SignOutError, string> = {
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
 /** What Today shows once splits and finished workouts have loaded. */
-type Plan =
-  | { kind: 'no-splits' }
-  | { kind: 'no-active-split' }
-  | { kind: 'no-split-days'; split: Split }
-  | { kind: 'next'; split: Split; day: SplitDay }
-
-function planFor(splits: Split[], finished: FinishedWorkoutRef[]): Plan {
-  if (splits.length === 0) return { kind: 'no-splits' }
-  const split = splits.find((candidate) => candidate.isActive)
-  if (!split) return { kind: 'no-active-split' }
-  const next = nextSplitDay(split.days, finished)
-  const day = next && split.days.find((candidate) => candidate.id === next.id)
-  return day ? { kind: 'next', split, day } : { kind: 'no-split-days', split }
-}
+type Plan = TodayPlan<Split, SplitDay>
 
 export function TodayScreen({
   session,
@@ -66,7 +53,8 @@ export function TodayScreen({
   }
 
   // Splits are shared with the Splits tab, so edits there show here at once.
-  const plan = splits.status === 'ready' && finished.status === 'ready' ? planFor(splits.splits, finished.refs) : null
+  const plan: Plan | null =
+    splits.status === 'ready' && finished.status === 'ready' ? todayPlan<SplitDay, Split>(splits.splits, finished.refs) : null
 
   return (
     <div className="flex flex-col gap-4 p-4">
