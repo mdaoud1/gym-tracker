@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { exerciseRepository, type AuthRepository, type AuthSession } from '../data/index.ts'
+import { exerciseRepository, splitRepository, type AuthRepository, type AuthSession } from '../data/index.ts'
 import { ExercisesScreen } from './ExercisesScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
+import { useSplits } from './useSplits.ts'
 
 type Tab = 'today' | 'exercises' | 'splits'
 
@@ -17,6 +18,7 @@ const tabs: { id: Tab; label: string }[] = [
 export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRepository }) {
   const [tab, setTab] = useState<Tab>('today')
   const library = useExerciseLibrary(exerciseRepository)
+  const splits = useSplits(splitRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -29,7 +31,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <ExercisesScreen library={library} />
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <SplitsScreen />
+          <SplitsScreen splits={splits} />
         </section>
       </main>
       <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900">
