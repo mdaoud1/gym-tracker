@@ -25,6 +25,28 @@ export type WorkoutRef = {
   startedAt: string
 }
 
+/** The workout being viewed with its current sets, per workout exercise (a `Workout` tree fits). */
+export type ViewedWorkout = {
+  id: string
+  startedAt: string
+  /** null while in progress. */
+  endedAt: string | null
+  exercises: readonly {
+    id: string
+    exerciseId: string
+    position: number
+    sets: readonly {
+      id: string
+      setNumber: number
+      weightLb: number
+      reps: number
+      rpe: number | null
+      isWarmup: boolean
+      completedAt: string
+    }[]
+  }[]
+}
+
 /** The sets of an exercise from the most recent earlier finished workout that included it. */
 export type LastTime = {
   workoutStartedAt: string

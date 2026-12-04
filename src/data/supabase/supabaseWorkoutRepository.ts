@@ -1,4 +1,5 @@
-import { validateSetInput, type TimerPhase } from '../../domain/index.ts'
+import { validateSetInput, type HistorySet, type TimerPhase } from '../../domain/index.ts'
+import { isExactReorder, nextPosition } from '../../domain/index.ts'
 import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
@@ -8,6 +9,11 @@ const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started
   workout_exercises (id, exercise_id, position, target_sets, target_reps,
     exercises (name, archived_at, is_compound, equipment),
     sets (id, set_number, weight_lb, reps, rpe, is_warmup, completed_at))`
+
+const HISTORY = `id, set_number, weight_lb, reps, rpe, is_warmup, completed_at,
+  workout_exercises!inner (id, exercise_id, position, workouts!inner (id, started_at, ended_at))`
+// PostgREST caps a response (1000 rows by default); history is read in pages of this size.
+const HISTORY_PAGE = 1000
 
 // unique_violation: the one-in-progress-per-user index (a workout is already in progress).
 const UNIQUE_VIOLATION = '23505'
@@ -120,6 +126,39 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       return data === null ? null : toWorkout(data)
     },
 
+    async exerciseHistory(exerciseIds) {
+      const history: Record<string, HistorySet[]> = Object.fromEntries(exerciseIds.map((id) => [id, []]))
+      if (exerciseIds.length === 0) return history
+      // RLS limits rows to the signed-in user's sets. Ordered by id so pages don't overlap.
+      for (let from = 0; ; from += HISTORY_PAGE) {
+        const { data, error } = await client
+          .from('sets')
+          .select(HISTORY)
+          .in('workout_exercises.exercise_id', [...exerciseIds])
+          .order('id', { ascending: true })
+          .range(from, from + HISTORY_PAGE - 1)
+        if (error) throw new Error(`Could not load exercise history: ${error.message}`)
+        for (const row of data) {
+          const item = row.workout_exercises
+          history[item.exercise_id]?.push({
+            id: row.id,
+            workoutId: item.workouts.id,
+            workoutStartedAt: item.workouts.started_at,
+            workoutEndedAt: item.workouts.ended_at,
+            workoutExerciseId: item.id,
+            workoutExercisePosition: item.position,
+            setNumber: row.set_number,
+            weightLb: Number(row.weight_lb),
+            reps: row.reps,
+            rpe: row.rpe === null ? null : Number(row.rpe),
+            isWarmup: row.is_warmup,
+            completedAt: row.completed_at,
+          })
+        }
+        if (data.length < HISTORY_PAGE) return history
+      }
+    },
+
     async start(splitDayId, startedAt) {
       if (Number.isNaN(Date.parse(startedAt))) return { ok: false, error: 'invalid-input' }
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
@@ -180,6 +219,60 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (error?.code === INVALID_UUID_CODE) return { ok: true }
       if (error) return { ok: false, error: 'unknown' }
       return { ok: true }
+    },
+
+    async addExercise(workoutId, exerciseId, id) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Reading the workout first tells "not mine or missing" apart and finds the end of its list.
+      const workout = await client
+        .from('workouts')
+        .select('id, workout_exercises (id, position)')
+        .eq('id', workoutId)
+        .maybeSingle()
+      if (workout.error) return { ok: false, error: notFoundOrUnknown(workout.error, NOT_FOUND_CODES) }
+      if (!workout.data) return { ok: false, error: 'not-found' }
+      const items = workout.data.workout_exercises
+      // A retry of an insert that already reached the server: the exercise is stored.
+      if (items.some((item) => item.id === id)) return { ok: true }
+      const position = nextPosition(items.map((item) => item.position))
+
+      const { error } = await client
+        .from('workout_exercises')
+        .insert({ id, workout_id: workoutId, exercise_id: exerciseId, position })
+      if (!error) return { ok: true }
+      if (error.code === UNIQUE_VIOLATION && error.message.includes('workout_exercises_pkey')) return { ok: true }
+      // RLS refuses an exercise the user can't read; a missing one fails the foreign key.
+      return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
+    },
+
+    async removeExercise(workoutExerciseId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Its sets go with it (cascade). RLS hides other users' rows, so their removal deletes nothing.
+      const { error } = await client.from('workout_exercises').delete().eq('id', workoutExerciseId)
+      if (error && error.code !== INVALID_UUID_CODE) return { ok: false, error: 'unknown' }
+      return { ok: true }
+    },
+
+    async reorderExercises(workoutId, ids) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const workout = await client
+        .from('workouts')
+        .select('id, workout_exercises (id, exercise_id, target_sets, target_reps)')
+        .eq('id', workoutId)
+        .maybeSingle()
+      if (workout.error) return { ok: false, error: notFoundOrUnknown(workout.error, NOT_FOUND_CODES) }
+      if (!workout.data) return { ok: false, error: 'not-found' }
+      const items = new Map(workout.data.workout_exercises.map((item) => [item.id, item]))
+      // Exactly the workout's current exercises: an upsert must never insert one back or move one in from elsewhere.
+      if (!isExactReorder([...items.keys()], ids)) return { ok: false, error: 'invalid-input' }
+
+      // One request rewrites every position (no unique index on position, so no swap conflicts).
+      const rows = ids.map((id, position) => ({ ...items.get(id)!, workout_id: workoutId, position }))
+      const { error } = await client.from('workout_exercises').upsert(rows, { onConflict: 'id' })
+      return error ? { ok: false, error: 'unknown' } : { ok: true }
     },
 
     async saveTimer(workoutId, timer) {

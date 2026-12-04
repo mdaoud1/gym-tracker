@@ -1,4 +1,4 @@
-import type { FinishedWorkoutRef, SetInput, TimerState } from '../domain/index.ts'
+import type { FinishedWorkoutRef, HistorySet, SetInput, TimerState } from '../domain/index.ts'
 
 /** One logged set in a workout. Weights are pounds. */
 export type WorkoutSet = {
@@ -63,6 +63,12 @@ export type WorkoutRepository = {
   /** One of the signed-in user's workouts, or null when missing. Throws when it can't be loaded. */
   get(workoutId: string): Promise<Workout | null>
   /**
+   * Every logged set of these exercises across the user's workouts (finished and in progress, archived
+   * exercises included), keyed by exercise id; every requested id is a key, with [] when it has no sets.
+   * For Last time and Heaviest ever. Throws when they can't be loaded.
+   */
+  exerciseHistory(exerciseIds: readonly string[]): Promise<Record<string, HistorySet[]>>
+  /**
    * Starts a workout at `startedAt` (the client's clock) in the Active phase with zero totals. With a split
    * day, copies its exercises in order with their targets. `conflict` when one is already in progress;
    * `not-found` when the split day isn't the user's.
@@ -84,6 +90,22 @@ export type WorkoutRepository = {
    * Retry-safe: a set that no longer exists (or isn't the user's) succeeds without changing anything.
    */
   deleteSet(setId: string): Promise<WorkoutWriteResult>
+  /**
+   * Adds an exercise at the end of the workout (one past the highest position) under its client-generated
+   * id, with no targets. Retry-safe: an existing workout exercise with that id counts as success.
+   * `not-found` when the workout isn't the user's or the exercise can't be read.
+   */
+  addExercise(workoutId: string, exerciseId: string, id: string): Promise<WorkoutWriteResult>
+  /**
+   * Removes a workout exercise with its sets. Idempotent: one already gone (or never visible to the user)
+   * counts as success and changes nothing, so a retried removal never fails.
+   */
+  removeExercise(workoutExerciseId: string): Promise<WorkoutWriteResult>
+  /**
+   * Rewrites positions 0..n−1 in the given order in one write. `invalid-input` unless `ids` is exactly the
+   * workout's current exercises; `not-found` when the workout isn't the user's.
+   */
+  reorderExercises(workoutId: string, ids: string[]): Promise<WorkoutWriteResult>
   /**
    * Saves the timer state (phase, phase start, closed-phase totals) on an in-progress workout. Idempotent.
    * `invalid-input` for an unparseable phase start or negative/fractional totals; `not-found` when the

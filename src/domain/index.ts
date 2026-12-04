@@ -1,8 +1,8 @@
 // The domain layer's single public entry point. UI and data layer import only from here.
 // Pure TypeScript: no React, no Supabase, no data layer, and no clock (callers pass `now`).
 
-export type { HistorySet, LastTime, SetSummary, WorkoutRef } from './types.ts'
-export { heaviestEver, lastTime } from './history.ts'
+export type { HistorySet, LastTime, SetSummary, ViewedWorkout, WorkoutRef } from './types.ts'
+export { heaviestEver, historyWithViewedWorkout, lastTime } from './history.ts'
 export type { PrType, SetPrs } from './types.ts'
 export { setPrs } from './prs.ts'
 export type { PrList } from './types.ts'

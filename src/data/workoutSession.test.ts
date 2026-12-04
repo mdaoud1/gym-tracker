@@ -67,6 +67,13 @@ function fakeRepository() {
     input?: SetInput
     settle: (result: WorkoutWriteResult) => void
   }[] = []
+  // Exercise writes (add, remove, reorder), in the order the session made them.
+  const exerciseCalls: {
+    call: ExerciseWriteCall
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
+  const exerciseWrite = (call: ExerciseWriteCall) =>
+    new Promise<WorkoutWriteResult>((resolve) => exerciseCalls.push({ call, settle: resolve }))
   const timerSaves: {
     workoutId: string
     timer: TimerState
@@ -77,15 +84,19 @@ function fakeRepository() {
     listFinished: unused,
     getInProgress: unused,
     get: unused,
+    exerciseHistory: unused,
     start: unused,
     discard: unused,
     logSet: (set) => new Promise((resolve) => calls.push({ kind: 'logSet', set, settle: resolve })),
     updateSet: (setId, input) =>
       new Promise((resolve) => setCalls.push({ kind: 'updateSet', setId, input, settle: resolve })),
     deleteSet: (setId) => new Promise((resolve) => setCalls.push({ kind: 'deleteSet', setId, settle: resolve })),
+    addExercise: (workoutId, exerciseId, id) => exerciseWrite({ kind: 'addExercise', workoutId, exerciseId, id }),
+    removeExercise: (workoutExerciseId) => exerciseWrite({ kind: 'removeExercise', workoutExerciseId }),
+    reorderExercises: (workoutId, ids) => exerciseWrite({ kind: 'reorderExercises', workoutId, ids }),
     saveTimer: (workoutId, timer) => new Promise((resolve) => timerSaves.push({ workoutId, timer, settle: resolve })),
   }
-  return { repository, calls, setCalls, timerSaves }
+  return { repository, calls, setCalls, exerciseCalls, timerSaves }
 }
 
 function setup(initial: Workout = workout()) {
@@ -101,8 +112,21 @@ function setup(initial: Workout = workout()) {
     newId: () => `id-${++id}`,
   }
   const session = createWorkoutSession(initial, deps)
-  return { session, calls: fake.calls, setCalls: fake.setCalls, timerSaves: fake.timerSaves }
+  return {
+    session,
+    calls: fake.calls,
+    setCalls: fake.setCalls,
+    exerciseCalls: fake.exerciseCalls,
+    timerSaves: fake.timerSaves,
+  }
 }
+
+type ExerciseWriteCall =
+  | { kind: 'addExercise'; workoutId: string; exerciseId: string; id: string }
+  | { kind: 'removeExercise'; workoutExerciseId: string }
+  | { kind: 'reorderExercises'; workoutId: string; ids: string[] }
+
+const SQUAT = { id: 'squat', name: 'Back Squat', isCompound: true, equipment: 'barbell' }
 
 /** Lets queued promise callbacks run. */
 async function flush() {
@@ -409,6 +433,97 @@ describe('Workout session: editing and deleting sets', () => {
     setCalls[1]?.settle({ ok: true })
     await flush()
     expect(session.getState().pendingWrites).toBe(0)
+  })
+})
+
+describe('Workout session: workout exercises', () => {
+  it('adds an exercise at the end at once, with no target and no sets, then saves it under the same id', async () => {
+    const { session, exerciseCalls } = setup()
+
+    const id = session.addExercise(SQUAT)
+
+    expect(id).toBe('id-1')
+    expect(session.getState().workout.exercises.map((item) => [item.id, item.position])).toEqual([
+      ['we-bench', 0],
+      ['we-fly', 1],
+      ['id-1', 2],
+    ])
+    expect(session.getState().workout.exercises[2]).toEqual({
+      id: 'id-1',
+      exerciseId: 'squat',
+      exerciseName: 'Back Squat',
+      exerciseArchived: false,
+      isCompound: true,
+      equipment: 'barbell',
+      position: 2,
+      targetSets: null,
+      targetReps: null,
+      sets: [],
+    })
+    await flush()
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'addExercise', workoutId: 'w1', exerciseId: 'squat', id: 'id-1' },
+    ])
+  })
+
+  it('removes an exercise with its sets at once; the removal is saved after the writes queued before it', async () => {
+    const { session, calls, exerciseCalls } = setup()
+    session.logSet('we-bench', { weightLb: 135, reps: 5, rpe: null, isWarmup: false })
+    const added = session.addExercise(SQUAT)
+
+    session.removeExercise(added)
+    session.removeExercise('we-bench')
+
+    expect(session.getState().workout.exercises.map((item) => item.id)).toEqual(['we-fly'])
+    await flush()
+    expect(exerciseCalls).toEqual([])
+    calls[0]?.settle({ ok: true })
+    await flush()
+    exerciseCalls[0]?.settle({ ok: true })
+    await flush()
+    exerciseCalls[1]?.settle({ ok: true })
+    await flush()
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'addExercise', workoutId: 'w1', exerciseId: 'squat', id: added },
+      { kind: 'removeExercise', workoutExerciseId: added },
+      { kind: 'removeExercise', workoutExerciseId: 'we-bench' },
+    ])
+  })
+
+  it('moves an exercise up or down at once, renumbering positions 0..n−1, and saves the full new order', async () => {
+    const { session, exerciseCalls } = setup()
+    const added = session.addExercise(SQUAT)
+
+    expect(session.moveExercise(added, -1)).toBe(true)
+    expect(session.moveExercise('we-bench', 1)).toBe(true)
+
+    expect(session.getState().workout.exercises.map((item) => [item.id, item.position])).toEqual([
+      [added, 0],
+      ['we-bench', 1],
+      ['we-fly', 2],
+    ])
+    await flush()
+    exerciseCalls[0]?.settle({ ok: true })
+    await flush()
+    exerciseCalls[1]?.settle({ ok: true })
+    await flush()
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'addExercise', workoutId: 'w1', exerciseId: 'squat', id: added },
+      { kind: 'reorderExercises', workoutId: 'w1', ids: ['we-bench', added, 'we-fly'] },
+      { kind: 'reorderExercises', workoutId: 'w1', ids: [added, 'we-bench', 'we-fly'] },
+    ])
+  })
+
+  it("doesn't move the first exercise up or the last one down, and saves nothing", async () => {
+    const { session, exerciseCalls } = setup()
+    const before = session.getState()
+
+    expect(session.moveExercise('we-bench', -1)).toBe(false)
+    expect(session.moveExercise('we-fly', 1)).toBe(false)
+
+    expect(session.getState()).toBe(before)
+    await flush()
+    expect(exerciseCalls).toEqual([])
   })
 })
 
