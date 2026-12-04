@@ -1,5 +1,5 @@
 import { compareSetsEarliestFirst, compareWorkoutsEarliestFirst, epochMs } from './ordering.ts'
-import type { HistorySet, LastTime, SetSummary, WorkoutRef } from './types.ts'
+import type { HistorySet, LastTime, SetSummary, ViewedWorkout, WorkoutRef } from './types.ts'
 
 /**
  * The sets from the latest finished workout (other than the viewed one, started before it)
@@ -51,4 +51,37 @@ function isHeavierSet(candidate: HistorySet, current: HistorySet): boolean {
   if (candidate.weightLb !== current.weightLb) return candidate.weightLb > current.weightLb
   if (candidate.reps !== current.reps) return candidate.reps > current.reps
   return compareSetsEarliestFirst(candidate, current) < 0
+}
+
+/**
+ * An exercise's history with the viewed workout's current sets of it: the viewed workout's sets in
+ * `history` (loaded earlier, possibly stale) are replaced by those in `viewed`, from every workout
+ * exercise of `exerciseId`. Feed the result to `lastTime` and `heaviestEver`.
+ */
+export function historyWithViewedWorkout(
+  history: readonly HistorySet[],
+  viewed: ViewedWorkout,
+  exerciseId: string,
+): HistorySet[] {
+  const viewedSets = viewed.exercises
+    .filter((item) => item.exerciseId === exerciseId)
+    .flatMap((item) =>
+      item.sets.map(
+        (set): HistorySet => ({
+          id: set.id,
+          workoutId: viewed.id,
+          workoutStartedAt: viewed.startedAt,
+          workoutEndedAt: viewed.endedAt,
+          workoutExerciseId: item.id,
+          workoutExercisePosition: item.position,
+          setNumber: set.setNumber,
+          weightLb: set.weightLb,
+          reps: set.reps,
+          rpe: set.rpe,
+          isWarmup: set.isWarmup,
+          completedAt: set.completedAt,
+        }),
+      ),
+    )
+  return [...history.filter((set) => set.workoutId !== viewed.id), ...viewedSets]
 }

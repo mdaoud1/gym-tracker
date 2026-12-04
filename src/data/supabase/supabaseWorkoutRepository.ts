@@ -1,4 +1,4 @@
-import { validateSetInput, type TimerPhase } from '../../domain/index.ts'
+import { validateSetInput, type HistorySet, type TimerPhase } from '../../domain/index.ts'
 import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
@@ -8,6 +8,11 @@ const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started
   workout_exercises (id, exercise_id, position, target_sets, target_reps,
     exercises (name, archived_at, is_compound, equipment),
     sets (id, set_number, weight_lb, reps, rpe, is_warmup, completed_at))`
+
+const HISTORY = `id, set_number, weight_lb, reps, rpe, is_warmup, completed_at,
+  workout_exercises!inner (id, exercise_id, position, workouts!inner (id, started_at, ended_at))`
+// PostgREST caps a response (1000 rows by default); history is read in pages of this size.
+const HISTORY_PAGE = 1000
 
 // unique_violation: the one-in-progress-per-user index (a workout is already in progress).
 const UNIQUE_VIOLATION = '23505'
@@ -118,6 +123,39 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (error?.code === INVALID_UUID_CODE) return null
       if (error) throw new Error(`Could not load the workout: ${error.message}`)
       return data === null ? null : toWorkout(data)
+    },
+
+    async exerciseHistory(exerciseIds) {
+      const history: Record<string, HistorySet[]> = Object.fromEntries(exerciseIds.map((id) => [id, []]))
+      if (exerciseIds.length === 0) return history
+      // RLS limits rows to the signed-in user's sets. Ordered by id so pages don't overlap.
+      for (let from = 0; ; from += HISTORY_PAGE) {
+        const { data, error } = await client
+          .from('sets')
+          .select(HISTORY)
+          .in('workout_exercises.exercise_id', [...exerciseIds])
+          .order('id', { ascending: true })
+          .range(from, from + HISTORY_PAGE - 1)
+        if (error) throw new Error(`Could not load exercise history: ${error.message}`)
+        for (const row of data) {
+          const item = row.workout_exercises
+          history[item.exercise_id]?.push({
+            id: row.id,
+            workoutId: item.workouts.id,
+            workoutStartedAt: item.workouts.started_at,
+            workoutEndedAt: item.workouts.ended_at,
+            workoutExerciseId: item.id,
+            workoutExercisePosition: item.position,
+            setNumber: row.set_number,
+            weightLb: Number(row.weight_lb),
+            reps: row.reps,
+            rpe: row.rpe === null ? null : Number(row.rpe),
+            isWarmup: row.is_warmup,
+            completedAt: row.completed_at,
+          })
+        }
+        if (data.length < HISTORY_PAGE) return history
+      }
     },
 
     async start(splitDayId, startedAt) {
