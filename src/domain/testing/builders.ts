@@ -1,6 +1,6 @@
 // Test-data builders shared by all domain tests. Each fills in defaults so a test states
 // only what matters. Imports types from the public entry point only.
-import type { HistorySet, WorkoutRef } from '../index.ts'
+import type { HistorySet, SetInput, WorkoutRef } from '../index.ts'
 
 let nextSetId = 1
 
@@ -59,6 +59,11 @@ export function workout(fields: WorkoutFields) {
       })
     },
   }
+}
+
+/** A set input. Default: 100 lb × 5, no RPE, working set. */
+export function setInput(overrides: Partial<SetInput> = {}): SetInput {
+  return { weightLb: 100, reps: 5, rpe: null, isWarmup: false, ...overrides }
 }
 
 function addMinutes(iso: string, minutes: number): string {
