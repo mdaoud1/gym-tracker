@@ -4,10 +4,10 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `WorkoutRepository.exerciseHistory(exerciseIds)` returns `HistorySet`s with the correct workout context (started-at, ended-at, position), including archived exercises.
-- [ ] Lines are computed with the domain `lastTime` and `heaviestEver` over the loaded history merged with the session's own sets, relative to the viewed workout.
-- [ ] The first-set prefill uses Last time when there's no previous set in this workout.
-- [ ] Contract test: `exerciseHistory` shape and isolation (B never sees A's sets).
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] `WorkoutRepository.exerciseHistory(exerciseIds)` returns `HistorySet`s with the correct workout context (started-at, ended-at, position), including archived exercises.
+- [x] Lines are computed with the domain `lastTime` and `heaviestEver` over the loaded history merged with the session's own sets, relative to the viewed workout.
+- [x] The first-set prefill uses Last time when there's no previous set in this workout.
+- [x] Contract test: `exerciseHistory` shape and isolation (B never sees A's sets).
+- [x] `tsc --noEmit` and `vitest run` pass.

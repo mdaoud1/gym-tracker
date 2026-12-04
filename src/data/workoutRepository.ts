@@ -1,4 +1,4 @@
-import type { FinishedWorkoutRef, TimerState } from '../domain/index.ts'
+import type { FinishedWorkoutRef, HistorySet, TimerState } from '../domain/index.ts'
 
 /** One logged set in a workout. Weights are pounds. */
 export type WorkoutSet = {
@@ -62,6 +62,12 @@ export type WorkoutRepository = {
   getInProgress(): Promise<Workout | null>
   /** One of the signed-in user's workouts, or null when missing. Throws when it can't be loaded. */
   get(workoutId: string): Promise<Workout | null>
+  /**
+   * Every logged set of these exercises across the user's workouts (finished and in progress, archived
+   * exercises included), keyed by exercise id; every requested id is a key, with [] when it has no sets.
+   * For Last time and Heaviest ever. Throws when they can't be loaded.
+   */
+  exerciseHistory(exerciseIds: readonly string[]): Promise<Record<string, HistorySet[]>>
   /**
    * Starts a workout at `startedAt` (the client's clock) in the Active phase with zero totals. With a split
    * day, copies its exercises in order with their targets. `conflict` when one is already in progress;
