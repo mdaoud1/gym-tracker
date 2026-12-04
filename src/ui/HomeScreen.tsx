@@ -1,13 +1,27 @@
 import { useState } from 'react'
-import type { AuthRepository, AuthSession } from '../data/index.ts'
+import type { AuthRepository, AuthSession, SignOutError } from '../data/index.ts'
+
+const errorMessages: Record<SignOutError, string> = {
+  network: "Couldn't reach the server. Check your connection and try again.",
+  unknown: 'Sign-out failed. Please try again.',
+}
 
 export function HomeScreen({ session, auth }: { session: AuthSession; auth: AuthRepository }) {
   const [signingOut, setSigningOut] = useState(false)
+  const [error, setError] = useState<SignOutError | null>(null)
 
   async function handleSignOut() {
     setSigningOut(true)
-    // On success the session listener swaps this screen out.
-    await auth.signOut()
+    setError(null)
+    try {
+      // On success the session listener swaps this screen out.
+      const result = await auth.signOut()
+      if (!result.ok) setError(result.error)
+    } catch {
+      setError('unknown')
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
@@ -16,6 +30,11 @@ export function HomeScreen({ session, auth }: { session: AuthSession; auth: Auth
       <p className="text-sm text-zinc-400">
         Signed in as <span className="text-zinc-100">{session.email}</span>
       </p>
+      {error && (
+        <p role="alert" className="text-sm text-red-400">
+          {errorMessages[error]}
+        </p>
+      )}
       <button
         type="button"
         onClick={handleSignOut}

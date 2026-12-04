@@ -3,7 +3,15 @@ import { createSupabaseClient } from './supabase/client.ts'
 import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.ts'
 import { createSupabaseBodyWeightRepository } from './supabase/supabaseBodyWeightRepository.ts'
 
-export type { AuthRepository, AuthSession, SignInError, SignInResult } from './authRepository.ts'
+export type {
+  AuthRepository,
+  AuthSession,
+  SessionLookupResult,
+  SignInError,
+  SignInResult,
+  SignOutError,
+  SignOutResult,
+} from './authRepository.ts'
 export type {
   BodyWeight,
   BodyWeightRepository,

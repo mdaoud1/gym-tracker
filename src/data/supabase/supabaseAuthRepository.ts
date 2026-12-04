@@ -23,16 +23,28 @@ export function createSupabaseAuthRepository(client: GymSupabaseClient): AuthRep
 
     async signOut() {
       // Local scope: signs out this device only, not the user's other devices.
-      await client.auth.signOut({ scope: 'local' })
+      const { error } = await client.auth.signOut({ scope: 'local' })
+      if (!error) return { ok: true }
+      // Supabase drops the local session before asking the server to revoke it, so an error can still
+      // mean this device is signed out. It only failed if a session is still stored.
+      const { data, error: lookupError } = await client.auth.getSession()
+      if (!data.session && !lookupError) return { ok: true }
+      return { ok: false, error: isAuthRetryableFetchError(error) ? 'network' : 'unknown' }
     },
 
     async getSession() {
-      const { data } = await client.auth.getSession()
-      return data.session ? toAuthSession(data.session) : null
+      const { data, error } = await client.auth.getSession()
+      // Offline with an expired session: Supabase keeps it stored and refreshes once back online.
+      if (error && isAuthRetryableFetchError(error)) return { ok: false, error: 'network' }
+      // Any other error means the stored session was rejected and removed: signed out.
+      return { ok: true, session: data.session ? toAuthSession(data.session) : null }
     },
 
     onSessionChange(listener) {
-      const { data } = client.auth.onAuthStateChange((_event, session) => {
+      const { data } = client.auth.onAuthStateChange((event, session) => {
+        // The launch session comes from getSession(). Supabase emits a failed launch lookup (e.g. offline)
+        // as INITIAL_SESSION with null, which must not read as "signed out".
+        if (event === 'INITIAL_SESSION') return
         listener(session ? toAuthSession(session) : null)
       })
       return () => data.subscription.unsubscribe()

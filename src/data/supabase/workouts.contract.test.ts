@@ -173,7 +173,7 @@ describe('workouts, workout exercises and sets', () => {
 
     const { data, error } = await b.client
       .from('workouts')
-      .insert({ user_id: b.session.userId, split_day_id: day.data.id, ended_at: loggedAt })
+      .insert({ user_id: b.session.userId, split_day_id: day.data.id, started_at: loggedAt, ended_at: loggedAt })
       .select('id')
     bIds.workouts.push(...(data ?? []).map((row) => row.id))
 
@@ -187,14 +187,15 @@ describe('workouts, workout exercises and sets', () => {
     const { data, error } = await a.client
       .from('workouts')
       .insert({ user_id: a.session.userId })
-      .select('id, ended_at, timer_phase, phase_started_at, active_seconds, rest_seconds')
+      .select('id, started_at, ended_at, timer_phase, phase_started_at, active_seconds, rest_seconds')
       .single()
     if (data) aIds.workouts.push(data.id)
 
     expect(error).toBeNull()
     expect(data).toMatchObject({ ended_at: null, timer_phase: 'active', active_seconds: 0, rest_seconds: 0 })
     expect(data?.phase_started_at).toEqual(expect.any(String))
-    await a.client.from('workouts').update({ ended_at: new Date().toISOString() }).eq('id', data?.id ?? '')
+    // End it at its database start time: this machine's clock may run behind the database's now().
+    await a.client.from('workouts').update({ ended_at: data?.started_at }).eq('id', data?.id ?? '')
   })
 
   it('a second in-progress workout is rejected, but a finished one plus a new one is fine', async () => {
@@ -202,7 +203,7 @@ describe('workouts, workout exercises and sets', () => {
     expect(existing.data).toEqual([])
 
     // A already has a finished workout (aTree), so starting one is fine.
-    const first = await a.client.from('workouts').insert({ user_id: a.session.userId }).select('id').single()
+    const first = await a.client.from('workouts').insert({ user_id: a.session.userId }).select('id, started_at').single()
     if (first.data) aIds.workouts.push(first.data.id)
     const second = await a.client.from('workouts').insert({ user_id: a.session.userId }).select('id')
     aIds.workouts.push(...(second.data ?? []).map((row) => row.id))
@@ -211,7 +212,7 @@ describe('workouts, workout exercises and sets', () => {
     expect(second.error).not.toBeNull()
     const inProgress = await a.client.from('workouts').select('id').is('ended_at', null)
     expect(inProgress.data).toEqual([{ id: first.data?.id }])
-    await a.client.from('workouts').update({ ended_at: new Date().toISOString() }).eq('id', first.data?.id ?? '')
+    await a.client.from('workouts').update({ ended_at: first.data?.started_at }).eq('id', first.data?.id ?? '')
   })
 
   it('the timer phase can switch to Rest but nothing else, and totals cannot go negative', async () => {
@@ -242,6 +243,32 @@ describe('workouts, workout exercises and sets', () => {
     ['RPE close to but not on a half step', { rpe: 7.95 }],
   ])('a set with %s is rejected', async (_label, overrides) => {
     expect(await insertSet(overrides)).not.toBeNull()
+  })
+
+  it('a second set with the same set number on the same workout exercise is rejected', async () => {
+    // aTree already holds set 1.
+    const error = await insertSet({ set_number: 1 })
+
+    expect(error?.code).toBe('23505')
+    const sets = await a.client.from('sets').select('set_number').eq('workout_exercise_id', aTree.workoutExerciseId)
+    expect(sets.data).toEqual([{ set_number: 1 }])
+  })
+
+  it('a workout cannot end before it started', async () => {
+    const inserted = await a.client
+      .from('workouts')
+      .insert({ user_id: a.session.userId, started_at: loggedAt, ended_at: '2026-01-02T03:04:04+00:00' })
+      .select('id')
+    aIds.workouts.push(...(inserted.data ?? []).map((row) => row.id))
+    const updated = await a.client
+      .from('workouts')
+      .update({ ended_at: '2026-01-01T00:00:00+00:00' })
+      .eq('id', aTree.workoutId)
+      .select('id')
+
+    expect([inserted.error?.code, updated.error?.code]).toEqual(['23514', '23514'])
+    const after = await a.client.from('workouts').select('ended_at').eq('id', aTree.workoutId)
+    expect(after.data).toEqual([{ ended_at: loggedAt }])
   })
 
   it('a set without a logged time is rejected', async () => {
@@ -292,7 +319,7 @@ describe('workouts, workout exercises and sets', () => {
     if (day.error) throw new Error(day.error.message)
     const workout = await a.client
       .from('workouts')
-      .insert({ user_id: a.session.userId, split_day_id: day.data.id, ended_at: loggedAt })
+      .insert({ user_id: a.session.userId, split_day_id: day.data.id, started_at: loggedAt, ended_at: loggedAt })
       .select('id')
       .single()
     if (workout.error) throw new Error(workout.error.message)

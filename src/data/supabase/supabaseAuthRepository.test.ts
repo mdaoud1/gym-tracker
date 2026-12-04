@@ -1,0 +1,72 @@
+// Failure paths the hosted project can't produce on demand (offline, server down), driven through a
+// fake Supabase auth client. The happy paths are covered against the real project in auth.contract.test.ts.
+import { AuthApiError, AuthRetryableFetchError, type AuthChangeEvent, type Session } from '@supabase/supabase-js'
+import { describe, expect, it } from 'vitest'
+import type { GymSupabaseClient } from './client.ts'
+import { createSupabaseAuthRepository } from './supabaseAuthRepository.ts'
+
+type FakeAuth = Partial<GymSupabaseClient['auth']>
+
+function repositoryWith(auth: FakeAuth) {
+  return createSupabaseAuthRepository({ auth } as unknown as GymSupabaseClient)
+}
+
+const storedSession = { user: { id: 'user-1', email: 'lifter@example.com' } } as Session
+const offline = () => new AuthRetryableFetchError('Failed to fetch', 0)
+
+describe('looking up the session at launch', () => {
+  it('reports offline, not signed out, when an expired session cannot be refreshed for lack of network', async () => {
+    const auth = repositoryWith({
+      getSession: async () => ({ data: { session: null }, error: offline() }),
+    })
+
+    expect(await auth.getSession()).toEqual({ ok: false, error: 'network' })
+  })
+
+  it('reports signed out when the stored session was rejected by the server', async () => {
+    const auth = repositoryWith({
+      getSession: async () => ({ data: { session: null }, error: new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found') }),
+    })
+
+    expect(await auth.getSession()).toEqual({ ok: true, session: null })
+  })
+
+  it('session listeners are not told "signed out" when the launch lookup fails offline', () => {
+    type Callback = (event: AuthChangeEvent, session: Session | null) => void
+    let emit: Callback = () => {}
+    const auth = repositoryWith({
+      onAuthStateChange: ((callback: Callback) => {
+        emit = callback
+        return { data: { subscription: { unsubscribe: () => {} } } }
+      }) as unknown as GymSupabaseClient['auth']['onAuthStateChange'],
+    })
+    const seen: (string | null)[] = []
+    auth.onSessionChange((session) => seen.push(session?.email ?? null))
+
+    // Supabase reports a failed launch lookup as an initial null session.
+    emit('INITIAL_SESSION', null)
+    emit('TOKEN_REFRESHED', storedSession)
+
+    expect(seen).toEqual(['lifter@example.com'])
+  })
+})
+
+describe('signing out', () => {
+  it('reports a network failure when the server is unreachable and this device is still signed in', async () => {
+    const auth = repositoryWith({
+      signOut: async () => ({ error: offline() }),
+      getSession: async () => ({ data: { session: storedSession }, error: null }),
+    })
+
+    expect(await auth.signOut()).toEqual({ ok: false, error: 'network' })
+  })
+
+  it('succeeds when this device is signed out even though the server could not be told', async () => {
+    const auth = repositoryWith({
+      signOut: async () => ({ error: offline() }),
+      getSession: async () => ({ data: { session: null }, error: null }),
+    })
+
+    expect(await auth.signOut()).toEqual({ ok: true })
+  })
+})

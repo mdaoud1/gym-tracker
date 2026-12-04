@@ -1,8 +1,9 @@
 -- Exercise library (built-in + custom) and splits with their split days and exercise lists.
 
 -- exercises: owner_id null = built-in (shared, read-only); otherwise a custom exercise owned by one user.
--- Custom exercises that have been used are archived (archived_at), never deleted: the restrict
--- foreign keys from rows that reference an exercise refuse the delete.
+-- Custom exercises that have been used are archived (archived_at), never deleted: the foreign keys
+-- from rows that reference an exercise refuse the delete. They are NO ACTION, not the RESTRICT written
+-- below: 20261204040000_create_workouts_and_sets.sql changed split_day_exercises.exercise_id to NO ACTION.
 create table public.exercises (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid references auth.users (id) on delete cascade,

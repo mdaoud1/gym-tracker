@@ -57,12 +57,16 @@ describe('body weights', () => {
     expect(dates).toEqual([day1, day2])
   })
 
-  it.each([0, -5])('a body weight of %s lb is rejected', async (weightLb) => {
-    const result = await aRepo.save(day1, weightLb)
+  // 9999.999 passes the client-side range check but rounds to 10000.00, which overflows numeric(6, 2).
+  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY, 10000, 123456, 9999.999])(
+    'a body weight of %s lb is rejected',
+    async (weightLb) => {
+      const result = await aRepo.save(day1, weightLb)
 
-    expect(result).toEqual({ ok: false, error: 'invalid-weight' })
-    expect(await aRepo.list()).toEqual([])
-  })
+      expect(result).toEqual({ ok: false, error: 'invalid-weight' })
+      expect(await aRepo.list()).toEqual([])
+    },
+  )
 
   it('two users can each log a body weight on the same date', async () => {
     await aRepo.save(day1, 180)

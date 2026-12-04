@@ -17,10 +17,13 @@ export function SignInScreen({ auth }: { auth: AuthRepository }) {
     event.preventDefault()
     setSubmitting(true)
     setError(null)
-    const result = await auth.signIn(email.trim(), password)
-    // On success the session listener swaps this screen out.
-    if (!result.ok) {
-      setError(result.error)
+    try {
+      // On success the session listener swaps this screen out.
+      const result = await auth.signIn(email.trim(), password)
+      if (!result.ok) setError(result.error)
+    } catch {
+      setError('unknown')
+    } finally {
       setSubmitting(false)
     }
   }

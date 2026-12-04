@@ -26,13 +26,13 @@ describe('auth repository against the hosted project', () => {
   it('exposes the current session until sign-out', async () => {
     const auth = createSupabaseAuthRepository(newTestClient())
     const { email, password } = testCredentials('A')
-    expect(await auth.getSession()).toBeNull()
+    expect(await auth.getSession()).toEqual({ ok: true, session: null })
 
     const result = await auth.signIn(email, password)
-    expect(await auth.getSession()).toEqual(result.ok ? result.session : 'sign-in failed')
+    expect(await auth.getSession()).toEqual({ ok: true, session: result.ok ? result.session : 'sign-in failed' })
 
-    await auth.signOut()
-    expect(await auth.getSession()).toBeNull()
+    expect(await auth.signOut()).toEqual({ ok: true })
+    expect(await auth.getSession()).toEqual({ ok: true, session: null })
   })
 
   it('notifies subscribers on sign-in and sign-out, until unsubscribed', async () => {
