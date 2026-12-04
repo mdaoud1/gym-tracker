@@ -43,7 +43,7 @@ export function TodayScreen({
           workout={workout.workout}
           repository={workoutRepository}
           library={library}
-          onDiscard={workout.discard}
+          onDiscarded={workout.discarded}
           onFinished={() => {
             workout.finished()
             // Today moves on to the next split day.

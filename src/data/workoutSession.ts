@@ -12,25 +12,46 @@
 // - Dependencies are injected: `now` (the one clock for every timestamp), `scheduler` (timers, for retry
 //   backoff), `newId` (client-generated UUIDs make every insert safely retryable) and the repository.
 //
+// Saved workout + pending changes (how rollback and numbering stay consistent)
+// - The session keeps `saved`, the workout as the server has it (the loaded workout plus every write that
+//   succeeded), and the queue of pending changes. Each change is a pure `apply(workout)`; the snapshot is
+//   always `saved` with the pending changes replayed on top, in order.
+// - A change's write is built from `saved` when it reaches the head of the queue (the server is then in
+//   exactly that state, because writes run one at a time). So a logged set is sent with the set number
+//   that follows the sets the server has, and a reorder sends exactly the server's exercises. Set numbers
+//   and positions on screen come from the same replay, so they always agree with what is sent.
+// - Rollback is dropping the rejected change and replaying the rest: a later edit of the same set survives,
+//   a set logged behind a rejected delete is renumbered after the restored set, no gap is left behind a
+//   rejected set. A change whose item is gone from `saved` by then (e.g. editing a set whose insert was
+//   rejected) has nothing to save and is dropped silently.
+//
 // - Bad signal: a failing write (thrown, `unknown`, `not-signed-in`) stays at the head of the queue and is
 //   retried after 1 s, doubling to a 30 s cap, for as long as the session lives; later writes wait behind
 //   it. `hasUnsaved` is set from its first failure (the banner). After 3 failures its item and every item
 //   queued behind it are listed in `notSaved` (the marker, generic over `WriteTarget`); `retryNow()` retries
 //   at once and restarts the backoff. A write the server rejects (`invalid-input`, `not-found`, `conflict`)
-//   is not retried: its `rollback` undoes the optimistic change and `rejection` reports it.
+//   is not retried: its change is dropped (rolled back) and `rejection` reports it.
 //
-// Extending (later tickets): add an operation that updates the snapshot with `setWorkout` and calls
-// `enqueue(target, write, rollback)`. Retries, markers and rollback come from the queue (`runQueue`);
-// draining before finish belongs there too, not in the operations.
+// Extending (later tickets): add an operation that builds a `Change` (`apply` + `write`) and calls
+// `enqueue`. Retries, markers and rollback come from the queue (`runQueue`); draining before finish
+// belongs there too, not in the operations.
 //
 // - Finish: `finish()` retries a failing write at once, then waits for the queue to drain. If a write fails
 //   again meanwhile it refuses (`unsaved`) and the workout stays in progress. Otherwise it closes the open
 //   phase with `finishTimer` and calls `repository.finish` directly (not queued, so a failure is reported
 //   instead of retried in the background), using one `now` for the end time and the totals.
+// - Discard: `discard()` stops the queue (no more retries), drops pending writes and deletes the workout.
+//   If the delete fails, the snapshot shows only what was saved and the session carries on.
+// - `dispose()` stops the session for good: pending writes are dropped and no timer is left.
+//
+// Open sessions (`createWorkoutSessions`): at most one session per workout. Closing a session (leaving the
+// screen) while writes are pending keeps it saving them in the background; reopening that workout
+// meanwhile returns the same session, so nothing is lost or numbered twice. Once it has nothing pending it
+// is forgotten (no timers left) and the next open starts fresh from the loaded workout.
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
 import { newSetCompletedAt, nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
-import { moveItem, nextPosition } from '../domain/index.ts'
+import { isInProgress, moveItem, nextPosition } from '../domain/index.ts'
 import { finishTimer, toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
@@ -128,6 +149,13 @@ export type WorkoutSession = {
    * in progress, while writes keep failing. The UI blocks other changes until it settles.
    */
   finish(): Promise<FinishResult>
+  /**
+   * Stops the queue (no more retries), drops pending writes and deletes the in-progress workout. On
+   * failure the workout shows only what was saved, and the session carries on.
+   */
+  discard(): Promise<WorkoutWriteResult>
+  /** Stops the session for good: pending writes are dropped and no timer is left. */
+  dispose(): void
 }
 
 const FIRST_RETRY_MS = 1000
@@ -157,16 +185,49 @@ function targetKey(target: WriteTarget): string {
  */
 const REJECTIONS: ReadonlySet<WorkoutWriteError> = new Set(['invalid-input', 'not-found', 'conflict'])
 
-type QueuedWrite = {
+/** A pending change: how it looks on screen and how it is saved. */
+type Change = {
   target: WriteTarget
-  run: () => Promise<WorkoutWriteResult>
-  /** Undoes the write's optimistic change when the server rejects it. */
-  rollback: (workout: Workout) => Workout
+  /** The change applied to a workout (the snapshot replays every pending change on top of `saved`). */
+  apply: (workout: Workout) => Workout
+  /**
+   * The repository write, built from the workout as the server has it (`saved`) when the change reaches
+   * the head of the queue. Null when there is nothing left to save (its item is gone).
+   */
+  write: (saved: Workout) => (() => Promise<WorkoutWriteResult>) | null
+}
+
+type QueuedWrite = Change & {
+  /** The write built for this change; kept so every retry sends the same request. */
+  request: (() => Promise<WorkoutWriteResult>) | null | undefined
   /** Failed attempts so far. */
   failures: number
 }
 
+/** `workout` with one workout exercise changed (unchanged when it isn't there). */
+function withExercise(workout: Workout, workoutExerciseId: string, change: (item: WorkoutExercise) => WorkoutExercise): Workout {
+  return {
+    ...workout,
+    exercises: workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item)),
+  }
+}
+
+/** The set with this id in `workout`, if any. */
+function findSet(workout: Workout, setId: string): WorkoutSet | undefined {
+  for (const item of workout.exercises) {
+    const set = item.sets.find((candidate) => candidate.id === setId)
+    if (set) return set
+  }
+  return undefined
+}
+
+function hasExercise(workout: Workout, workoutExerciseId: string): boolean {
+  return workout.exercises.some((item) => item.id === workoutExerciseId)
+}
+
 export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps): WorkoutSession {
+  // The workout as the server has it: the loaded workout plus every write that succeeded.
+  let saved = initial
   let state: WorkoutSessionState = {
     workout: initial,
     pendingWrites: 0,
@@ -175,8 +236,10 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     rejection: null,
   }
   const listeners = new Set<() => void>()
-  const queue: QueuedWrite[] = []
+  let queue: QueuedWrite[] = []
   let queueRunning = false
+  // Set by `dispose`: nothing runs or retries any more.
+  let disposed = false
   // Retries of the write at the head of the queue since its backoff last restarted.
   let backoffStep = 0
   // The backoff wait in progress, if any: its timer and how to end it early.
@@ -195,25 +258,10 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     for (const listener of listeners) listener()
   }
 
-  function setWorkout(workout: Workout) {
-    setState({ ...state, workout })
-  }
-
-  function updateExercise(workoutExerciseId: string, change: (item: WorkoutExercise) => WorkoutExercise) {
-    const exercises = state.workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item))
-    setWorkout({ ...state.workout, exercises })
-  }
-
-  /** `workout` with one workout exercise changed (unchanged when it's no longer there). */
-  function withExercise(
-    workout: Workout,
-    workoutExerciseId: string,
-    change: (item: WorkoutExercise) => WorkoutExercise,
-  ): Workout {
-    return {
-      ...workout,
-      exercises: workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item)),
-    }
+  /** Recomputes the snapshot: `saved` with the pending changes replayed, and the queue status. */
+  function refresh(extra: Partial<WorkoutSessionState> = {}) {
+    const workout = queue.reduce((current, write) => write.apply(current), saved)
+    setState({ ...state, ...queueStatus(), workout, ...extra })
   }
 
   function exerciseHoldingSet(setId: string): WorkoutExercise {
@@ -222,14 +270,11 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     return item
   }
 
-  /** Queues a write. `rollback` undoes its optimistic change if the server rejects it (default: none). */
-  function enqueue(
-    target: WriteTarget,
-    run: () => Promise<WorkoutWriteResult>,
-    rollback: (workout: Workout) => Workout = (workout) => workout,
-  ) {
-    queue.push({ target, run, rollback, failures: 0 })
-    setState({ ...state, ...queueStatus() })
+  /** Shows a change at once and queues its write. */
+  function enqueue(change: Change) {
+    if (disposed) throw new Error('This workout session is closed')
+    queue.push({ ...change, request: undefined, failures: 0 })
+    refresh()
     void runQueue()
   }
 
@@ -250,40 +295,49 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
   async function runQueue() {
     if (queueRunning) return
     queueRunning = true
-    while (queue.length > 0) {
+    while (queue.length > 0 && !disposed) {
       const write = queue[0] as QueuedWrite
+      if (write.request === undefined) write.request = write.write(saved)
+      if (write.request === null) {
+        // Nothing left to save: its item is already gone on the server.
+        queue.shift()
+        refresh()
+        continue
+      }
       let result: WorkoutWriteResult
       try {
-        result = await write.run()
+        result = await write.request()
       } catch {
         result = { ok: false, error: 'unknown' }
       }
+      if (queue[0] !== write) {
+        // Dropped meanwhile (discard): only keep `saved` true to the server.
+        if (result.ok) saved = write.apply(saved)
+        refresh()
+        continue
+      }
       if (result.ok) {
+        saved = write.apply(saved)
         queue.shift()
         backoffStep = 0
-        setState({ ...state, ...queueStatus() })
+        refresh()
         continue
       }
       if (REJECTIONS.has(result.error)) {
         queue.shift()
         backoffStep = 0
-        setState({
-          ...state,
-          ...queueStatus(),
-          workout: write.rollback(state.workout),
-          rejection: { target: write.target, error: result.error },
-        })
+        refresh({ rejection: { target: write.target, error: result.error } })
         continue
       }
       write.failures += 1
-      setState({ ...state, ...queueStatus() })
+      refresh()
       notifyDrainWaiters('failing')
       const delay = retryDelayMs(backoffStep)
       backoffStep += 1
       await waitForRetry(delay)
     }
     queueRunning = false
-    notifyDrainWaiters('drained')
+    notifyDrainWaiters(queue.length === 0 ? 'drained' : 'failing')
   }
 
   /** Retries a failing write at once, then waits until the queue empties or a write fails. */
@@ -316,6 +370,19 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     })
   }
 
+  /** Drops every pending write and ends any backoff wait; a write in flight finishes unseen. */
+  function dropPending() {
+    queue = []
+    if (pendingRetry) {
+      deps.scheduler.clearTimeout(pendingRetry.handle)
+      const { wake } = pendingRetry
+      pendingRetry = null
+      wake()
+    }
+    backoffStep = 0
+    refresh()
+  }
+
   return {
     getState: () => state,
 
@@ -335,147 +402,153 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     logSet(workoutExerciseId, input) {
       const validation = validateSetInput(input)
       if (!validation.ok) return validation
-      const item = state.workout.exercises.find((candidate) => candidate.id === workoutExerciseId)
-      if (!item) throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
-
-      const set: WorkoutSet = {
-        id: deps.newId(),
-        setNumber: nextSetNumber(item.sets),
-        weightLb: input.weightLb,
-        reps: input.reps,
-        rpe: input.rpe,
-        isWarmup: input.isWarmup,
-        completedAt: newSetCompletedAt(state.workout, deps.now().toISOString()),
+      if (!hasExercise(state.workout, workoutExerciseId)) {
+        throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
       }
-      updateExercise(workoutExerciseId, (current) => ({
-        ...current,
-        sets: [...current.sets, set],
-      }))
-      enqueue(
-        { kind: 'set', id: set.id },
-        () => deps.repository.logSet({ ...set, workoutExerciseId }),
-        (workout) => ({
-          ...workout,
-          exercises: workout.exercises.map((current) =>
-            current.id === workoutExerciseId
-              ? { ...current, sets: current.sets.filter((candidate) => candidate.id !== set.id) }
-              : current,
-          ),
-        }),
-      )
-      return { ok: true, setId: set.id }
+
+      const id = deps.newId()
+      const completedAt = newSetCompletedAt(state.workout, deps.now().toISOString())
+      const values = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
+      // Numbered after the sets it follows, wherever it is replayed.
+      const apply = (workout: Workout) =>
+        withExercise(workout, workoutExerciseId, (item) => ({
+          ...item,
+          sets: [...item.sets, { id, setNumber: nextSetNumber(item.sets), ...values, completedAt }],
+        }))
+      enqueue({
+        target: { kind: 'set', id },
+        apply,
+        write: (savedWorkout) => {
+          const set = findSet(apply(savedWorkout), id)
+          return set ? () => deps.repository.logSet({ ...set, workoutExerciseId }) : null
+        },
+      })
+      return { ok: true, setId: id }
     },
 
     editSet(setId, input) {
       const validation = validateSetInput(input)
       if (!validation.ok) return validation
-      const item = exerciseHoldingSet(setId)
+      exerciseHoldingSet(setId)
 
-      const previous = item.sets.find((set) => set.id === setId) as WorkoutSet
-      const restore = { weightLb: previous.weightLb, reps: previous.reps, rpe: previous.rpe, isWarmup: previous.isWarmup }
       const change = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
-      updateExercise(item.id, (current) => ({
-        ...current,
-        sets: current.sets.map((set) => (set.id === setId ? { ...set, ...change } : set)),
-      }))
-      enqueue(
-        { kind: 'set', id: setId },
-        () => deps.repository.updateSet(setId, change),
-        // Restores the values this edit replaced; other changes stay.
-        (workout) =>
-          withExercise(workout, item.id, (current) => ({
-            ...current,
-            sets: current.sets.map((set) => (set.id === setId ? { ...set, ...restore } : set)),
-          })),
-      )
+      enqueue({
+        target: { kind: 'set', id: setId },
+        apply: (workout) => ({
+          ...workout,
+          exercises: workout.exercises.map((item) =>
+            item.sets.some((set) => set.id === setId)
+              ? { ...item, sets: item.sets.map((set) => (set.id === setId ? { ...set, ...change } : set)) }
+              : item,
+          ),
+        }),
+        write: (savedWorkout) => (findSet(savedWorkout, setId) ? () => deps.repository.updateSet(setId, change) : null),
+      })
       return { ok: true }
     },
 
     deleteSet(setId) {
-      const item = exerciseHoldingSet(setId)
-      const index = item.sets.findIndex((set) => set.id === setId)
-      const deleted = item.sets[index] as WorkoutSet
-      updateExercise(item.id, (current) => ({
-        ...current,
-        sets: renumberSets(current.sets.filter((set) => set.id !== setId)),
-      }))
-      enqueue(
-        { kind: 'set', id: setId },
-        () => deps.repository.deleteSet(setId),
-        // Puts the set back where it was and renumbers 1..n, as before the delete.
-        (workout) =>
-          withExercise(workout, item.id, (current) =>
-            current.sets.some((set) => set.id === setId)
-              ? current
-              : { ...current, sets: renumberSets([...current.sets.slice(0, index), deleted, ...current.sets.slice(index)]) },
+      exerciseHoldingSet(setId)
+      enqueue({
+        target: { kind: 'set', id: setId },
+        // The exercise's remaining sets are renumbered 1..n, as `delete_set` does.
+        apply: (workout) => ({
+          ...workout,
+          exercises: workout.exercises.map((item) =>
+            item.sets.some((set) => set.id === setId)
+              ? { ...item, sets: renumberSets(item.sets.filter((set) => set.id !== setId)) }
+              : item,
           ),
-      )
+        }),
+        write: (savedWorkout) => (findSet(savedWorkout, setId) ? () => deps.repository.deleteSet(setId) : null),
+      })
     },
 
     addExercise(exercise) {
-      const item: WorkoutExercise = {
-        id: deps.newId(),
-        exerciseId: exercise.id,
-        exerciseName: exercise.name,
-        exerciseArchived: false,
-        isCompound: exercise.isCompound,
-        equipment: exercise.equipment,
-        position: nextPosition(state.workout.exercises.map((current) => current.position)),
-        targetSets: null,
-        targetReps: null,
-        sets: [],
-      }
-      setWorkout({ ...state.workout, exercises: [...state.workout.exercises, item] })
+      const id = deps.newId()
       const workoutId = state.workout.id
-      enqueue(
-        { kind: 'exercise', id: item.id },
-        () => deps.repository.addExercise(workoutId, exercise.id, item.id),
-        (workout) => ({ ...workout, exercises: workout.exercises.filter((current) => current.id !== item.id) }),
-      )
-      return item.id
+      enqueue({
+        target: { kind: 'exercise', id },
+        apply: (workout) =>
+          hasExercise(workout, id)
+            ? workout
+            : {
+                ...workout,
+                exercises: [
+                  ...workout.exercises,
+                  {
+                    id,
+                    exerciseId: exercise.id,
+                    exerciseName: exercise.name,
+                    exerciseArchived: false,
+                    isCompound: exercise.isCompound,
+                    equipment: exercise.equipment,
+                    position: nextPosition(workout.exercises.map((current) => current.position)),
+                    targetSets: null,
+                    targetReps: null,
+                    sets: [],
+                  },
+                ],
+              },
+        write: () => () => deps.repository.addExercise(workoutId, exercise.id, id),
+      })
+      return id
     },
 
     removeExercise(workoutExerciseId) {
-      if (!state.workout.exercises.some((item) => item.id === workoutExerciseId)) {
+      if (!hasExercise(state.workout, workoutExerciseId)) {
         throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
       }
-      const exercises = state.workout.exercises.filter((item) => item.id !== workoutExerciseId)
-      setWorkout({ ...state.workout, exercises })
-      enqueue({ kind: 'exercise', id: workoutExerciseId }, () => deps.repository.removeExercise(workoutExerciseId))
+      enqueue({
+        target: { kind: 'exercise', id: workoutExerciseId },
+        apply: (workout) => ({ ...workout, exercises: workout.exercises.filter((item) => item.id !== workoutExerciseId) }),
+        write: (savedWorkout) =>
+          hasExercise(savedWorkout, workoutExerciseId) ? () => deps.repository.removeExercise(workoutExerciseId) : null,
+      })
     },
 
     moveExercise(workoutExerciseId, offset) {
-      const exercises = moveItem(state.workout.exercises, workoutExerciseId, offset)
-      if (!exercises) return false
-      setWorkout({ ...state.workout, exercises })
+      if (!moveItem(state.workout.exercises, workoutExerciseId, offset)) return false
       const workoutId = state.workout.id
-      const ids = exercises.map((item) => item.id)
-      enqueue({ kind: 'exercise', id: workoutExerciseId }, () => deps.repository.reorderExercises(workoutId, ids))
+      enqueue({
+        target: { kind: 'exercise', id: workoutExerciseId },
+        apply: (workout) => {
+          const exercises = moveItem(workout.exercises, workoutExerciseId, offset)
+          return exercises ? { ...workout, exercises } : workout
+        },
+        write: (savedWorkout) => {
+          const exercises = moveItem(savedWorkout.exercises, workoutExerciseId, offset)
+          if (!exercises) return null
+          const ids = exercises.map((item) => item.id)
+          return () => deps.repository.reorderExercises(workoutId, ids)
+        },
+      })
       return true
     },
 
     toggleTimer() {
       const { id } = state.workout
       const timer = toggleTimer(state.workout.timer, deps.now().toISOString())
-      setWorkout({ ...state.workout, timer })
-      enqueue({ kind: 'timer' }, () => deps.repository.saveTimer(id, timer))
+      enqueue({
+        target: { kind: 'timer' },
+        apply: (workout) => ({ ...workout, timer }),
+        write: () => () => deps.repository.saveTimer(id, timer),
+      })
     },
 
     saveNotes(text) {
       const notes = text.trim() === '' ? null : text
-      const previous = state.workout.notes
-      if (notes === previous) return
+      if (notes === state.workout.notes) return
       const { id } = state.workout
-      setWorkout({ ...state.workout, notes })
-      enqueue(
-        { kind: 'notes' },
-        () => deps.repository.saveNotes(id, notes),
-        (workout) => (workout.notes === notes ? { ...workout, notes: previous } : workout),
-      )
+      enqueue({
+        target: { kind: 'notes' },
+        apply: (workout) => ({ ...workout, notes }),
+        write: () => () => deps.repository.saveNotes(id, notes),
+      })
     },
 
     async finish() {
-      if (state.workout.endedAt !== null) throw new Error('This workout is already finished')
+      if (!isInProgress(state.workout)) throw new Error('This workout is already finished')
       if ((await drain()) === 'failing') return { ok: false, reason: 'unsaved' }
 
       const { id, timer } = state.workout
@@ -488,8 +561,71 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         result = { ok: false, error: 'unknown' }
       }
       if (!result.ok) return { ok: false, reason: REJECTIONS.has(result.error) ? 'rejected' : 'unsaved' }
-      setWorkout({ ...state.workout, endedAt, timer: { ...state.workout.timer, ...totals } })
+      saved = { ...saved, endedAt, timer: { ...saved.timer, ...totals } }
+      refresh()
       return { ok: true }
+    },
+
+    async discard() {
+      dropPending()
+      try {
+        return await deps.repository.discard(state.workout.id)
+      } catch {
+        return { ok: false, error: 'unknown' }
+      }
+    },
+
+    dispose() {
+      disposed = true
+      dropPending()
+    },
+  }
+}
+
+/** The open workout sessions: at most one per workout (see the header). */
+export type WorkoutSessions = {
+  /** The session for this workout: the one still open or saving, else a new one from `workout`. */
+  open(workout: Workout): WorkoutSession
+  /** The screen showing `session` closed: it is forgotten once nothing is left to save. */
+  close(session: WorkoutSession): void
+}
+
+export function createWorkoutSessions(deps: WorkoutSessionDeps): WorkoutSessions {
+  const sessions = new Map<string, { session: WorkoutSession; closed: boolean; stopWatching: () => void }>()
+
+  function forget(workoutId: string) {
+    const entry = sessions.get(workoutId)
+    if (!entry) return
+    entry.stopWatching()
+    entry.session.dispose()
+    sessions.delete(workoutId)
+  }
+
+  return {
+    open(workout) {
+      const existing = sessions.get(workout.id)
+      if (existing) {
+        existing.closed = false
+        return existing.session
+      }
+      const session = createWorkoutSession(workout, deps)
+      const entry = {
+        session,
+        closed: false,
+        stopWatching: session.subscribe(() => {
+          if (entry.closed && session.getState().pendingWrites === 0) forget(workout.id)
+        }),
+      }
+      sessions.set(workout.id, entry)
+      return session
+    },
+
+    close(session) {
+      for (const [workoutId, entry] of sessions) {
+        if (entry.session !== session) continue
+        entry.closed = true
+        if (session.getState().pendingWrites === 0) forget(workoutId)
+      }
     },
   }
 }

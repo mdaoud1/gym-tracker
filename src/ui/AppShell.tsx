@@ -6,6 +6,7 @@ import {
   type AuthRepository,
   type AuthSession,
 } from '../data/index.ts'
+import { deviceClock } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
@@ -45,7 +46,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
   const finished = useFinishedWorkouts(workoutRepository)
-  const workout = useWorkoutInProgress(workoutRepository)
+  const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.

@@ -52,10 +52,11 @@ export type {
   Scheduler,
   WorkoutSession,
   WorkoutSessionDeps,
+  WorkoutSessions,
   WorkoutSessionState,
   WriteTarget,
 } from './workoutSession.ts'
-export { createWorkoutSession, isNotSaved } from './workoutSession.ts'
+export { createWorkoutSession, createWorkoutSessions, isNotSaved } from './workoutSession.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY

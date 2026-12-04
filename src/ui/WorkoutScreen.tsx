@@ -4,7 +4,7 @@ import type { Exercise } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
-import { heaviestEver, historyWithViewedWorkout, lastTime } from '../domain/index.ts'
+import { heaviestEver, historyWithViewedWorkout, isInProgress, lastTime } from '../domain/index.ts'
 import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
@@ -28,14 +28,14 @@ export function WorkoutScreen({
   workout: loaded,
   repository,
   library,
-  onDiscard,
+  onDiscarded,
   onFinished,
 }: {
   workout: Workout
   repository: WorkoutRepository
   library: ExerciseLibrary
-  /** Discards the in-progress workout; omitted for a finished workout. */
-  onDiscard?: () => Promise<WorkoutWriteError | null>
+  /** Called once the in-progress workout is discarded (or found gone); omitted for a finished workout. */
+  onDiscarded?: () => void
   /** Called once the workout is finished and saved. */
   onFinished?: () => void
 }) {
@@ -60,8 +60,8 @@ export function WorkoutScreen({
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
       <TimerHeader
         timer={workout.timer}
-        onToggle={workout.endedAt === null ? () => session.toggleTimer() : null}
-        onFinish={workout.endedAt === null && onFinished ? () => setConfirmingFinish(true) : undefined}
+        onToggle={isInProgress(workout) ? () => session.toggleTimer() : null}
+        onFinish={isInProgress(workout) && onFinished ? () => setConfirmingFinish(true) : undefined}
       />
       {confirmingFinish && (
         <FinishDialog
@@ -116,7 +116,19 @@ export function WorkoutScreen({
         notSaved={isNotSaved(state, { kind: 'notes' })}
         onRetryNow={session.retryNow}
       />
-      {workout.endedAt === null && onDiscard && <DiscardControl onDiscard={onDiscard} />}
+      {isInProgress(workout) && onDiscarded && (
+        <DiscardControl
+          onDiscard={async () => {
+            const result = await session.discard()
+            // not-found: already gone (discarded elsewhere or finished); reload either way.
+            if (result.ok || result.error === 'not-found') {
+              onDiscarded()
+              return null
+            }
+            return result.error
+          }}
+        />
+      )}
     </section>
   )
 }

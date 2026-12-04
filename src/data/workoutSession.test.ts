@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createWorkoutSession, isNotSaved, type WorkoutSessionDeps } from './workoutSession.ts'
+import { createWorkoutSession, createWorkoutSessions, isNotSaved, type WorkoutSessionDeps } from './workoutSession.ts'
 import type { NewWorkoutSet, Workout, WorkoutRepository, WorkoutWriteResult } from './workoutRepository.ts'
 import type { SetInput } from '../domain/index.ts'
 import type { TimerState, TimerTotals } from '../domain/index.ts'
@@ -90,6 +90,7 @@ function fakeRepository() {
     notes: string | null
     settle: (result: WorkoutWriteResult) => void
   }[] = []
+  const discards: { workoutId: string; settle: (result: WorkoutWriteResult) => void }[] = []
   const unused = () => Promise.reject(new Error('not used by the session'))
   const repository: WorkoutRepository = {
     listFinished: unused,
@@ -98,7 +99,7 @@ function fakeRepository() {
     get: unused,
     exerciseHistory: unused,
     start: unused,
-    discard: unused,
+    discard: (workoutId) => new Promise((resolve) => discards.push({ workoutId, settle: resolve })),
     logSet: (set) => new Promise((resolve) => calls.push({ kind: 'logSet', set, settle: resolve })),
     updateSet: (setId, input) =>
       new Promise((resolve) => setCalls.push({ kind: 'updateSet', setId, input, settle: resolve })),
@@ -111,13 +112,12 @@ function fakeRepository() {
       new Promise((resolve) => finishes.push({ workoutId, endedAt, totals, settle: resolve })),
     saveNotes: (workoutId, notes) => new Promise((resolve) => noteSaves.push({ workoutId, notes, settle: resolve })),
   }
-  return { repository, calls, setCalls, exerciseCalls, timerSaves, finishes, noteSaves }
+  return { repository, calls, setCalls, exerciseCalls, timerSaves, finishes, noteSaves, discards }
 }
 
-function setup(initial: Workout = workout()) {
-  const fake = fakeRepository()
+function fakeDeps(fake: ReturnType<typeof fakeRepository>): WorkoutSessionDeps {
   let id = 0
-  const deps: WorkoutSessionDeps = {
+  return {
     repository: fake.repository,
     now: () => new Date(NOW),
     scheduler: {
@@ -126,9 +126,14 @@ function setup(initial: Workout = workout()) {
     },
     newId: () => `id-${++id}`,
   }
-  const session = createWorkoutSession(initial, deps)
+}
+
+function setup(initial: Workout = workout()) {
+  const fake = fakeRepository()
+  const session = createWorkoutSession(initial, fakeDeps(fake))
   return {
     session,
+    discards: fake.discards,
     calls: fake.calls,
     setCalls: fake.setCalls,
     exerciseCalls: fake.exerciseCalls,
@@ -477,6 +482,56 @@ describe('Workout session: editing and deleting sets', () => {
     expect(session.getState().workout.exercises[0]?.sets).toEqual(before)
     expect(session.getState().rejection).toEqual({ target: { kind: 'set', id: 's2' }, error: 'invalid-input' })
   })
+
+  it('numbers a set logged behind a rejected delete after the restored set, on screen and on the server', async () => {
+    const { session, calls, setCalls } = setup(withSets())
+    session.deleteSet('s2')
+    session.logSet('we-bench', { weightLb: 140, reps: 5, rpe: null, isWarmup: false })
+    await flush()
+
+    setCalls[0]?.settle({ ok: false, error: 'conflict' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([
+      ['s1', 1],
+      ['s2', 2],
+      ['s3', 3],
+      ['id-1', 4],
+    ])
+    expect(calls.map((call) => [call.set.id, call.set.setNumber])).toEqual([['id-1', 4]])
+  })
+
+  it('leaves no gap behind a rejected logged set: the next one takes its number', async () => {
+    const { session, calls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.logSet('we-bench', { ...BENCH_SET, reps: 3 })
+    await flush()
+
+    calls[0]?.settle({ ok: false, error: 'invalid-input' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([['id-2', 1]])
+    expect(calls.map((call) => [call.set.id, call.set.setNumber])).toEqual([
+      ['id-1', 1],
+      ['id-2', 1],
+    ])
+  })
+
+  it('keeps a later edit when an earlier edit of the same set is rejected', async () => {
+    const { session, setCalls } = setup(withSets())
+    session.editSet('s2', { weightLb: 125, reps: 3, rpe: null, isWarmup: false })
+    session.editSet('s2', { weightLb: 135, reps: 2, rpe: null, isWarmup: false })
+    await flush()
+
+    setCalls[0]?.settle({ ok: false, error: 'invalid-input' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets[1]).toMatchObject({ id: 's2', weightLb: 135, reps: 2 })
+    expect(setCalls.map(({ kind, input }) => [kind, input?.weightLb])).toEqual([
+      ['updateSet', 125],
+      ['updateSet', 135],
+    ])
+  })
 })
 
 const BENCH_SET = { weightLb: 185, reps: 5, rpe: null, isWarmup: false }
@@ -733,6 +788,50 @@ describe('Workout session: workout exercises', () => {
     ])
   })
 
+  it('puts a removed exercise back, with its sets, where it was when the server rejects the removal', async () => {
+    const { session, exerciseCalls } = setup()
+    const before = session.getState().workout.exercises
+
+    session.removeExercise('we-bench')
+    await flush()
+    exerciseCalls[0]?.settle({ ok: false, error: 'conflict' })
+    await flush()
+
+    expect(session.getState().workout.exercises).toEqual(before)
+    expect(session.getState().rejection).toEqual({ target: { kind: 'exercise', id: 'we-bench' }, error: 'conflict' })
+  })
+
+  it('restores the order when the server rejects a move', async () => {
+    const { session, exerciseCalls } = setup()
+    const before = session.getState().workout.exercises
+
+    session.moveExercise('we-fly', -1)
+    await flush()
+    exerciseCalls[0]?.settle({ ok: false, error: 'invalid-input' })
+    await flush()
+
+    expect(session.getState().workout.exercises).toEqual(before)
+  })
+
+  it('saves a move queued behind a rejected add with only the exercises the server has', async () => {
+    const { session, exerciseCalls } = setup()
+    const added = session.addExercise(SQUAT)
+    session.moveExercise('we-bench', 1)
+    await flush()
+
+    exerciseCalls[0]?.settle({ ok: false, error: 'not-found' })
+    await flush()
+
+    expect(session.getState().workout.exercises.map((item) => [item.id, item.position])).toEqual([
+      ['we-fly', 0],
+      ['we-bench', 1],
+    ])
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'addExercise', workoutId: 'w1', exerciseId: 'squat', id: added },
+      { kind: 'reorderExercises', workoutId: 'w1', ids: ['we-fly', 'we-bench'] },
+    ])
+  })
+
   it("doesn't move the first exercise up or the last one down, and saves nothing", async () => {
     const { session, exerciseCalls } = setup()
     const before = session.getState()
@@ -911,5 +1010,92 @@ describe('Workout session: a finished workout', () => {
 
     expect(session.getState().workout.exercises[0]?.sets[0]?.completedAt).toBe(endedAt)
     expect(calls[0]?.set.completedAt).toBe(endedAt)
+  })
+})
+
+describe('Workout session: discarding', () => {
+  it('drops pending writes, stops retrying them, and deletes the workout', async () => {
+    const { session, calls, discards } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.toggleTimer()
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+
+    const result = session.discard()
+    await flush()
+    expect(discards.map((entry) => entry.workoutId)).toEqual(['w1'])
+    expect(session.getState().pendingWrites).toBe(0)
+    discards[0]?.settle({ ok: true })
+
+    expect(await result).toEqual({ ok: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(calls).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reports a failed discard; the workout then shows only what was saved', async () => {
+    const { session, calls, discards } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+
+    const result = session.discard()
+    await flush()
+    discards[0]?.settle({ ok: false, error: 'unknown' })
+
+    expect(await result).toEqual({ ok: false, error: 'unknown' })
+    expect(session.getState().workout.exercises[0]?.sets).toEqual([])
+    expect(session.getState()).toMatchObject({ pendingWrites: 0, hasUnsaved: false })
+  })
+})
+
+describe('Open workout sessions', () => {
+  it('reopening a workout whose writes are still saving gets that same session, so set numbers continue', async () => {
+    const fake = fakeRepository()
+    const sessions = createWorkoutSessions(fakeDeps(fake))
+    const first = sessions.open(workout())
+    first.logSet('we-bench', BENCH_SET)
+    await flush()
+    fake.calls[0]?.settle({ ok: false, error: 'unknown' })
+    sessions.close(first)
+
+    // Reloaded from the server, which doesn't have the set yet.
+    const reopened = sessions.open(workout())
+    reopened.logSet('we-bench', BENCH_SET)
+
+    expect(reopened).toBe(first)
+    expect(reopened.getState().workout.exercises[0]?.sets.map((set) => set.setNumber)).toEqual([1, 2])
+  })
+
+  it('a closed session keeps saving its writes, then stops: no timers left, and reopening starts fresh', async () => {
+    const fake = fakeRepository()
+    const sessions = createWorkoutSessions(fakeDeps(fake))
+    const first = sessions.open(workout())
+    first.logSet('we-bench', BENCH_SET)
+    await flush()
+    fake.calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+    sessions.close(first)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    fake.calls[1]?.settle({ ok: true })
+    await flush()
+    expect(vi.getTimerCount()).toBe(0)
+
+    const reloaded = workout({ notes: 'from the server' })
+    const reopened = sessions.open(reloaded)
+    expect(reopened).not.toBe(first)
+    expect(reopened.getState().workout).toBe(reloaded)
+  })
+
+  it('a session closed with nothing to save is not reused', () => {
+    const fake = fakeRepository()
+    const sessions = createWorkoutSessions(fakeDeps(fake))
+    const first = sessions.open(workout())
+    sessions.close(first)
+
+    expect(sessions.open(workout())).not.toBe(first)
   })
 })
