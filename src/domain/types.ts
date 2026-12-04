@@ -1,5 +1,6 @@
 // Plain domain records. No classes or framework types, so each maps 1:1 to a Swift struct.
 // Timestamps are ISO-8601 UTC strings exactly as the database returns them. Weights are pounds.
+import type { Equipment, Muscle } from './exerciseVocabulary.ts'
 
 /** One logged set of one exercise, with the workout context the rules need. */
 export type HistorySet = {
@@ -86,6 +87,19 @@ export type FinishedWorkoutRef = {
   endedAt: string
 }
 
+/** A split for Today: whether it is the active one, and its split days. */
+export type ActiveSplitRef<D extends SplitDayRef = SplitDayRef> = {
+  isActive: boolean
+  days: readonly D[]
+}
+
+/** What Today shows once splits and finished workouts are known. */
+export type TodayPlan<S, D> =
+  | { kind: 'no-splits' }
+  | { kind: 'no-active-split' }
+  | { kind: 'no-split-days'; split: S }
+  | { kind: 'next'; split: S; day: D }
+
 /** The Rest/Active timer's current phase. */
 export type TimerPhase = 'active' | 'rest'
 
@@ -156,10 +170,10 @@ export type SetPrefillSource = {
 /** What the user enters for a custom exercise, on create or edit. */
 export type CustomExerciseInput = {
   name: string
-  /** Values from `MUSCLES`; at least one. */
-  primaryMuscles: readonly string[]
-  /** A value from `EQUIPMENT`, or null for none. */
-  equipment: string | null
+  /** At least one. Still checked against `MUSCLES` at runtime (values can come from the database). */
+  primaryMuscles: readonly Muscle[]
+  /** Null for none. Still checked against `EQUIPMENT` at runtime. */
+  equipment: Equipment | null
   isCompound: boolean
   /** Free text, one step per line; null for none. */
   instructions: string | null

@@ -1,5 +1,5 @@
 import { epochMs } from './ordering.ts'
-import type { FinishedWorkoutRef, SplitDayRef } from './types.ts'
+import type { ActiveSplitRef, FinishedWorkoutRef, SplitDayRef, TodayPlan } from './types.ts'
 
 /**
  * The split day to suggest for Today: the split day after (by position, wrapping) the split
@@ -29,4 +29,20 @@ export function nextSplitDay(
   }
 
   return rotation[(lastIndex + 1) % rotation.length] ?? null
+}
+
+/**
+ * What Today shows: the active split's next split day (see `nextSplitDay`), or why there is none.
+ * Generic so callers get back their own split and split day objects.
+ */
+export function todayPlan<D extends SplitDayRef, S extends ActiveSplitRef<D>>(
+  splits: readonly S[],
+  finishedWorkouts: FinishedWorkoutRef[],
+): TodayPlan<S, D> {
+  if (splits.length === 0) return { kind: 'no-splits' }
+  const split = splits.find((candidate) => candidate.isActive)
+  if (!split) return { kind: 'no-active-split' }
+  const next = nextSplitDay([...split.days], finishedWorkouts)
+  const day = next && split.days.find((candidate) => candidate.id === next.id)
+  return day ? { kind: 'next', split, day } : { kind: 'no-split-days', split }
 }

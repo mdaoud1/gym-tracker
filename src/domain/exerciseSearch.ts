@@ -1,4 +1,4 @@
-import { compareIds } from './ordering.ts'
+import { byName } from './positions.ts'
 import type { Muscle } from './exerciseVocabulary.ts'
 import type { SearchableExercise } from './types.ts'
 
@@ -27,8 +27,6 @@ export function searchExercises<T extends SearchableExercise>(
   const startsWithQuery = (e: T) => fullQuery !== '' && e.name.toLowerCase().startsWith(fullQuery)
   return matches.sort(
     (a, b) =>
-      Number(startsWithQuery(b)) - Number(startsWithQuery(a)) ||
-      compareIds(a.name.toLowerCase(), b.name.toLowerCase()) ||
-      compareIds(a.id, b.id),
+      Number(startsWithQuery(b)) - Number(startsWithQuery(a)) || byName(a, b),
   )
 }

@@ -7,14 +7,17 @@ import {
   type CustomExerciseField,
   type CustomExerciseFailure,
   type CustomExerciseInput,
+  type Equipment,
+  type Muscle,
 } from '../domain/index.ts'
 
 /** The form's starting values for an existing exercise (to edit it, or to prefill a copy). */
 export function inputFromExercise(exercise: Exercise): CustomExerciseInput {
   return {
     name: exercise.name,
-    primaryMuscles: exercise.primaryMuscles,
-    equipment: exercise.equipment,
+    // Stored values come from the vocabularies; validation rejects any that don't before saving.
+    primaryMuscles: exercise.primaryMuscles as Muscle[],
+    equipment: exercise.equipment as Equipment | null,
     isCompound: exercise.isCompound,
     instructions: exercise.instructions,
   }
@@ -52,7 +55,7 @@ export function ExerciseFormScreen(props: {
 }) {
   const ids = useId()
   const [name, setName] = useState(props.initial.name)
-  const [muscles, setMuscles] = useState<readonly string[]>(props.initial.primaryMuscles)
+  const [muscles, setMuscles] = useState<readonly Muscle[]>(props.initial.primaryMuscles)
   const [equipment, setEquipment] = useState(props.initial.equipment)
   const [isCompound, setIsCompound] = useState(props.initial.isCompound)
   const [instructions, setInstructions] = useState(props.initial.instructions ?? '')
@@ -81,7 +84,7 @@ export function ExerciseFormScreen(props: {
     else setSaveError(result.error)
   }
 
-  const toggleMuscle = (muscle: string) =>
+  const toggleMuscle = (muscle: Muscle) =>
     setMuscles((current) => (current.includes(muscle) ? current.filter((m) => m !== muscle) : [...current, muscle]))
 
   const nameError = failureFor('name')

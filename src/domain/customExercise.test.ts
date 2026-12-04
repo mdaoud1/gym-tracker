@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { validateCustomExerciseInput } from './index.ts'
 import { customExerciseInput } from './testing/builders.ts'
 
+// Values that skipped the type checker (e.g. read from the database): validation still rejects them.
+const unchecked = <T,>(value: unknown) => value as T
+
 describe('Custom exercise validation', () => {
   it('accepts a complete custom exercise as entered', () => {
     expect(validateCustomExerciseInput(customExerciseInput())).toEqual({
@@ -43,7 +46,7 @@ describe('Custom exercise validation', () => {
   })
 
   it.each([['Chest'], ['pecs'], ['chest', 'core']])('rejects muscles outside the vocabulary (%j)', (...primaryMuscles) => {
-    expect(validateCustomExerciseInput(customExerciseInput({ primaryMuscles }))).toEqual({
+    expect(validateCustomExerciseInput(customExerciseInput({ primaryMuscles: unchecked(primaryMuscles) }))).toEqual({
       ok: false,
       failures: [{ field: 'primaryMuscles', reason: 'notInVocabulary' }],
     })
@@ -55,14 +58,14 @@ describe('Custom exercise validation', () => {
     expect(result.ok && result.input.primaryMuscles).toEqual(['glutes', 'quadriceps'])
   })
 
-  it.each([null, 'body only', 'e-z curl bar'])('accepts equipment %j', (equipment) => {
+  it.each([null, 'body only', 'e-z curl bar'] as const)('accepts equipment %j', (equipment) => {
     const result = validateCustomExerciseInput(customExerciseInput({ equipment }))
 
     expect(result.ok && result.input.equipment).toBe(equipment)
   })
 
   it.each(['Barbell', 'smith machine', ''])('rejects equipment %j outside the vocabulary', (equipment) => {
-    expect(validateCustomExerciseInput(customExerciseInput({ equipment }))).toEqual({
+    expect(validateCustomExerciseInput(customExerciseInput({ equipment: unchecked(equipment) }))).toEqual({
       ok: false,
       failures: [{ field: 'equipment', reason: 'notInVocabulary' }],
     })
@@ -90,7 +93,7 @@ describe('Custom exercise validation', () => {
 
   it('reports every failing field together, in name, muscles, equipment order', () => {
     expect(
-      validateCustomExerciseInput(customExerciseInput({ name: ' ', primaryMuscles: [], equipment: 'rope' })),
+      validateCustomExerciseInput(customExerciseInput({ name: ' ', primaryMuscles: [], equipment: unchecked('rope') })),
     ).toEqual({
       ok: false,
       failures: [

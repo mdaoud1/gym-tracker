@@ -1,5 +1,6 @@
 // Custom exercise rules: what a custom exercise needs before it is saved, and how it is saved.
 import { EQUIPMENT, MUSCLES } from './exerciseVocabulary.ts'
+import { validName } from './names.ts'
 import type { CustomExerciseFailure, CustomExerciseInput, CustomExerciseValidation } from './types.ts'
 
 const MUSCLE_SET: ReadonlySet<string> = new Set(MUSCLES)
@@ -11,11 +12,11 @@ const EQUIPMENT_SET: ReadonlySet<string> = new Set(EQUIPMENT)
  */
 export function validateCustomExerciseInput(input: CustomExerciseInput): CustomExerciseValidation {
   const failures: CustomExerciseFailure[] = []
-  const name = input.name.trim()
+  const name = validName(input.name)
   const primaryMuscles = [...new Set(input.primaryMuscles)]
   const instructions = input.instructions?.trim() || null
 
-  if (name === '') failures.push({ field: 'name', reason: 'empty' })
+  if (name === null) failures.push({ field: 'name', reason: 'empty' })
 
   if (primaryMuscles.length === 0) {
     failures.push({ field: 'primaryMuscles', reason: 'empty' })
@@ -27,6 +28,6 @@ export function validateCustomExerciseInput(input: CustomExerciseInput): CustomE
     failures.push({ field: 'equipment', reason: 'notInVocabulary' })
   }
 
-  if (failures.length > 0) return { ok: false, failures }
+  if (failures.length > 0 || name === null) return { ok: false, failures }
   return { ok: true, input: { ...input, name, primaryMuscles, instructions } }
 }

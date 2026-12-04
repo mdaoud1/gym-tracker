@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newTestClient, signInAs, type SignedInTestUser } from './contractTestClients.ts'
 import { createSupabaseExerciseRepository } from './supabaseExerciseRepository.ts'
 import type { ExerciseRepository } from '../exerciseRepository.ts'
+import type { CustomExerciseInput } from '../../domain/index.ts'
 
 // free-exercise-db `Barbell_Squat`: UUIDv5 of the dataset id under the built-in namespace
 // (scripts/seed-exercises/mapping.ts). Needs the seed to have run against the hosted project.
@@ -94,7 +95,7 @@ describe('ExerciseRepository custom exercise writes', () => {
   let bRepo: ExerciseRepository
   const createdIds: string[] = []
 
-  const hackSquat = {
+  const hackSquat: CustomExerciseInput = {
     name: '  Contract test: hack squat ',
     primaryMuscles: ['quadriceps', 'glutes'],
     equipment: 'machine',
