@@ -4,13 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Domain `nextSetNumber(sets)` (max + 1; 1 when there are none), tested through the domain entry point.
-- [ ] `WorkoutRepository.logSet` inserts with a client-generated id. A duplicate-id error counts as success.
-- [ ] The workout session applies a logged set at once and enqueues writes that run one at a time, in the order made. It takes an injected clock and scheduler.
-- [ ] Prefill uses `prefillSet`: the previous set in this workout, else Last time's first set (when available; ticket 06 provides history, until then none), else the workout exercise's copied target reps with an empty weight. RPE is never prefilled.
-- [ ] `validateSetInput` errors show on the field, and invalid input is never queued. 0 lb is valid. The weight hint says "per dumbbell" or "added load" according to equipment.
-- [ ] Warm-up sets are greyed. A "n / target" sets count shows when the exercise has a target.
-- [ ] Session tests (fake repository, fake timers): optimistic append, in-order writes, set numbers. Contract test: `logSet` with a repeated id doesn't duplicate.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] Domain `nextSetNumber(sets)` (max + 1; 1 when there are none), tested through the domain entry point.
+- [x] `WorkoutRepository.logSet` inserts with a client-generated id. A duplicate-id error counts as success.
+- [x] The workout session applies a logged set at once and enqueues writes that run one at a time, in the order made. It takes an injected clock and scheduler.
+- [x] Prefill uses `prefillSet`: the previous set in this workout, else Last time's first set (when available; ticket 06 provides history, until then none), else the workout exercise's copied target reps with an empty weight. RPE is never prefilled.
+- [x] `validateSetInput` errors show on the field, and invalid input is never queued. 0 lb is valid. The weight hint says "per dumbbell" or "added load" according to equipment.
+- [x] Warm-up sets are greyed. A "n / target" sets count shows when the exercise has a target.
+- [x] Session tests (fake repository, fake timers): optimistic append, in-order writes, set numbers. Contract test: `logSet` with a repeated id doesn't duplicate.
+- [x] `tsc --noEmit` and `vitest run` pass.
