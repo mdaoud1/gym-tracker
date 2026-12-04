@@ -3,21 +3,21 @@ import type { HistorySet, PrType, SetPrs } from './types.ts'
 
 /**
  * The PRs of every set of one exercise, recomputed from its full history (in-progress
- * workout included), earliest set first. Only working sets are candidates or records to
- * beat; ties never qualify. A set holds a type until a later working set sets that type
- * (most reps: at the same weight), except 1RMs on compound exercises, which are kept.
+ * workout included), earliest set first. Only working sets are candidates or PRs to beat;
+ * ties never qualify. A set holds a type until a later working set sets that type (most
+ * reps: at the same weight), except 1RMs on compound exercises, which are kept.
  */
 export function setPrs(history: readonly HistorySet[], isCompound: boolean): SetPrs[] {
   const ordered = [...history].sort(compareSetsEarliestFirst)
-  const achievedBySet = new Map<HistorySet, PrType[]>()
-  const holderByRecord = new Map<string, HistorySet>()
+  const achievedBySetId = new Map<string, PrType[]>()
+  const holderIdByPrSlot = new Map<string, string>()
   let heaviest: number | null = null
   let heaviestSingle: number | null = null
   const mostRepsByWeight = new Map<number, number>()
 
   for (const set of ordered) {
     const achieved: PrType[] = []
-    achievedBySet.set(set, achieved)
+    achievedBySetId.set(set.id, achieved)
     if (set.isWarmup) continue
 
     if (set.reps === 1 && (heaviestSingle === null || set.weightLb > heaviestSingle)) {
@@ -32,20 +32,20 @@ export function setPrs(history: readonly HistorySet[], isCompound: boolean): Set
     if (mostReps !== undefined && set.reps > mostReps) achieved.push('mostReps')
     if (mostReps === undefined || set.reps > mostReps) mostRepsByWeight.set(set.weightLb, set.reps)
 
-    for (const type of achieved) holderByRecord.set(recordKey(type, set), set)
+    for (const type of achieved) holderIdByPrSlot.set(prSlot(type, set), set.id)
   }
 
   return ordered.map((set) => {
-    const achieved = achievedBySet.get(set) ?? []
+    const achieved = achievedBySetId.get(set.id) ?? []
     const held = achieved.filter(
       (type) =>
-        (isCompound && type === 'oneRepMax') || holderByRecord.get(recordKey(type, set)) === set,
+        (isCompound && type === 'oneRepMax') || holderIdByPrSlot.get(prSlot(type, set)) === set.id,
     )
     return { set, achieved, held, badge: held[0] ?? null }
   })
 }
 
-/** The record a PR of this type competes for: one per type, most reps one per weight. */
-function recordKey(type: PrType, set: HistorySet): string {
+/** The slot a PR of this type competes for: one per type, most reps one per weight. */
+function prSlot(type: PrType, set: HistorySet): string {
   return type === 'mostReps' ? `mostReps@${set.weightLb}` : type
 }

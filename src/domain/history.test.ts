@@ -44,7 +44,7 @@ describe('Last time', () => {
   })
 
   it('skips a later workout where the exercise was added but no sets were logged', () => {
-    // A set row exists only once logged, so an exercise entry with no sets contributes no
+    // A set row exists only once logged, so a workout exercise with no sets contributes no
     // history: the later workout is simply absent and the older one shows.
     const older = workout({ id: 'older', startedAt: '2026-03-01T10:00:00.000Z' })
 
@@ -76,6 +76,15 @@ describe('Last time', () => {
       secondEntry1,
       secondEntry2,
     ])
+  })
+
+  it('breaks a same-start tie by workout id (the later id wins), whatever the input order', () => {
+    const startedAt = '2026-03-01T10:00:00.000Z'
+    const a = workout({ id: 'a', startedAt }).set()
+    const b = workout({ id: 'b', startedAt }).set()
+
+    expect(lastTime([a, b], workoutRef())?.sets).toEqual([b])
+    expect(lastTime([b, a], workoutRef())?.sets).toEqual([b])
   })
 })
 

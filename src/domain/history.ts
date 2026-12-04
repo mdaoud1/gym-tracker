@@ -1,21 +1,22 @@
-import { compareSetsEarliestFirst, time } from './ordering.ts'
-import type { HeaviestEver, HistorySet, LastTime, WorkoutRef } from './types.ts'
+import { compareSetsEarliestFirst, compareWorkoutsEarliestFirst, epochMs } from './ordering.ts'
+import type { HistorySet, LastTime, SetSummary, WorkoutRef } from './types.ts'
 
 /**
  * The sets from the latest finished workout (other than the viewed one, started before it)
  * with at least one logged set of the exercise, ordered by workout-exercise position then
- * set number. Warm-ups are included. Nothing when there is no such workout.
+ * set number. Warm-ups are included. Nothing when there is no such workout. Workouts with the
+ * same started-at are told apart by workout id (the later id counts as later), as in progress.
  */
 export function lastTime(history: readonly HistorySet[], viewed: WorkoutRef): LastTime | null {
-  const viewedStart = time(viewed.startedAt)
+  const viewedStart = epochMs(viewed.startedAt)
   let latest: HistorySet | null = null
   for (const set of history) {
     const earlierFinished =
       set.workoutEndedAt !== null &&
       set.workoutId !== viewed.id &&
-      time(set.workoutStartedAt) < viewedStart
+      epochMs(set.workoutStartedAt) < viewedStart
     if (!earlierFinished) continue
-    if (latest === null || time(set.workoutStartedAt) > time(latest.workoutStartedAt)) latest = set
+    if (latest === null || compareWorkoutsEarliestFirst(set, latest) > 0) latest = set
   }
   if (latest === null) return null
 
@@ -30,14 +31,19 @@ export function lastTime(history: readonly HistorySet[], viewed: WorkoutRef): La
  * The heaviest working set over the whole history, including the in-progress workout.
  * Ties go to more reps, then the earlier set. Nothing when there are no working sets.
  */
-export function heaviestEver(history: readonly HistorySet[]): HeaviestEver | null {
-  let best: HistorySet | null = null
+export function heaviestEver(history: readonly HistorySet[]): SetSummary | null {
+  let heaviest: HistorySet | null = null
   for (const set of history) {
     if (set.isWarmup) continue
-    if (best === null || isHeavierSet(set, best)) best = set
+    if (heaviest === null || isHeavierSet(set, heaviest)) heaviest = set
   }
-  if (best === null) return null
-  return { weightLb: best.weightLb, reps: best.reps, completedAt: best.completedAt }
+  if (heaviest === null) return null
+  return summarizeSet(heaviest)
+}
+
+/** The weight, reps and completed-at of a set. */
+export function summarizeSet(set: HistorySet): SetSummary {
+  return { weightLb: set.weightLb, reps: set.reps, completedAt: set.completedAt }
 }
 
 /** Heavier weight wins; ties go to more reps, then the earlier set. */

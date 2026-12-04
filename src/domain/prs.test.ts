@@ -7,8 +7,8 @@ const COMPOUND = true
 
 /** The PRs of the set with the given id. */
 function prsOf(result: SetPrs[], set: HistorySet): SetPrs {
-  const found = result.find((entry) => entry.set.id === set.id)
-  if (!found) throw new Error(`no PR entry for ${set.id}`)
+  const found = result.find((setWithPrs) => setWithPrs.set.id === set.id)
+  if (!found) throw new Error(`no PRs for ${set.id}`)
   return found
 }
 
@@ -29,7 +29,7 @@ describe('Heaviest PR', () => {
     expect(prsOf(setPrs(history, ISOLATION), history[1]).achieved).not.toContain('heaviest')
   })
 
-  it('a heavier set beats the record and the beaten set loses its heaviest badge', () => {
+  it('a heavier set beats the heaviest PR and the beaten set loses its heaviest badge', () => {
     const [old, heavier] = setsInOrder({ weightLb: 135, reps: 5 }, { weightLb: 140, reps: 3 })
     const result = setPrs([old, heavier], ISOLATION)
 
@@ -39,7 +39,7 @@ describe('Heaviest PR', () => {
     expect(heldOf(result, heavier)).toContain('heaviest')
   })
 
-  it('a tie with the heaviest weight is not a heaviest PR; the earlier set keeps the record', () => {
+  it('a tie with the heaviest weight is not a heaviest PR; the earlier set keeps the PR', () => {
     const [first, tie] = setsInOrder({ weightLb: 135, reps: 5 }, { weightLb: 135, reps: 5 })
     const result = setPrs([first, tie], ISOLATION)
 
@@ -74,7 +74,7 @@ describe('Most-reps PR', () => {
     expect(heldOf(result, history[3])).toEqual(['mostReps'])
   })
 
-  it('a tie in reps at the same weight is not a most-reps PR; the earlier set keeps the record', () => {
+  it('a tie in reps at the same weight is not a most-reps PR; the earlier set keeps the PR', () => {
     const history = setsInOrder(
       { weightLb: 100, reps: 5 },
       { weightLb: 100, reps: 6 },
@@ -116,7 +116,7 @@ describe('1RM PR', () => {
     expect(prsOf(setPrs(history, ISOLATION), history[1]).achieved).toContain('oneRepMax')
   })
 
-  it('a single tying or below the best earlier single is not a 1RM PR', () => {
+  it('a single tying or below the heaviest earlier single is not a 1RM PR', () => {
     const history = setsInOrder(
       { weightLb: 250, reps: 1 },
       { weightLb: 250, reps: 1 },
@@ -159,10 +159,10 @@ describe('1RM PR', () => {
 describe('Badge', () => {
   it('a set holding both heaviest and 1RM shows the 1RM badge and lists both', () => {
     const [single] = setsInOrder({ weightLb: 315, reps: 1 })
-    const entry = prsOf(setPrs([single], COMPOUND), single)
+    const setWithPrs = prsOf(setPrs([single], COMPOUND), single)
 
-    expect(entry.badge).toBe('oneRepMax')
-    expect(entry.held).toEqual(['oneRepMax', 'heaviest'])
+    expect(setWithPrs.badge).toBe('oneRepMax')
+    expect(setWithPrs.held).toEqual(['oneRepMax', 'heaviest'])
   })
 
   it('a set holding only heaviest or only most reps shows that badge', () => {
@@ -185,10 +185,10 @@ describe('Badge', () => {
 describe('Warm-ups and PRs', () => {
   it('a warm-up set is never a PR, even the first set ever or a heavy single', () => {
     const [warmup] = setsInOrder({ weightLb: 315, reps: 1, isWarmup: true })
-    const entry = prsOf(setPrs([warmup], ISOLATION), warmup)
+    const setWithPrs = prsOf(setPrs([warmup], ISOLATION), warmup)
 
-    expect(entry.achieved).toEqual([])
-    expect(entry.badge).toBeNull()
+    expect(setWithPrs.achieved).toEqual([])
+    expect(setWithPrs.badge).toBeNull()
   })
 
   it('a heavy warm-up never blocks a later working set from a heaviest PR', () => {
@@ -229,7 +229,7 @@ describe('Which set is earlier', () => {
     const [first, second] = setsInOrder({ weightLb: 135, reps: 5 }, { weightLb: 135, reps: 5 })
     const result = setPrs([second, first], ISOLATION)
 
-    expect(result.map((entry) => entry.set)).toEqual([first, second])
+    expect(result.map((setWithPrs) => setWithPrs.set)).toEqual([first, second])
     expect(heldOf(result, first)).toEqual(['heaviest'])
     expect(heldOf(result, second)).toEqual([])
   })
@@ -263,7 +263,7 @@ describe('Recomputed from the current history', () => {
     expect(heldOf(result, old)).toEqual([])
   })
 
-  it('editing the record set lighter moves the heaviest badge to the next set that beats it', () => {
+  it('editing the PR set lighter moves the heaviest badge to the next set that beats it', () => {
     const [a, b, c] = setsInOrder(
       { weightLb: 200, reps: 5 },
       { weightLb: 250, reps: 5 },
@@ -278,7 +278,7 @@ describe('Recomputed from the current history', () => {
     expect(prsOf(result, c).badge).toBe('heaviest')
   })
 
-  it('deleting the record set gives the badge back to the set it had beaten', () => {
+  it('deleting the PR set gives the badge back to the set it had beaten', () => {
     const [a, b] = setsInOrder({ weightLb: 200, reps: 5 }, { weightLb: 250, reps: 5 })
     expect(prsOf(setPrs([a, b], ISOLATION), a).badge).toBeNull()
 

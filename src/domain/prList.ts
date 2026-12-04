@@ -1,29 +1,30 @@
+import { summarizeSet } from './history.ts'
 import { setPrs } from './prs.ts'
-import type { HistorySet, PrEntry, PrList, PrType, SetPrs } from './types.ts'
+import type { HistorySet, PrList, PrType, SetPrs, SetSummary } from './types.ts'
 
 /**
  * The PR list of one exercise, from its full history: exactly the sets that wear badges.
  * Built on the per-set PRs (setPrs), so it never disagrees with them.
  */
 export function prList(history: readonly HistorySet[], isCompound: boolean): PrList {
-  const prs = setPrs(history, isCompound) // earliest set first
-  const holding = (type: PrType) => prs.filter((entry) => entry.held.includes(type))
+  const setsWithPrs = setPrs(history, isCompound) // earliest set first
+  const holdersOf = (type: PrType) => setsWithPrs.filter((setWithPrs) => setWithPrs.held.includes(type))
   // Compound 1RMs stay held as history; the current one is the latest.
-  const oneRepMax = holding('oneRepMax').at(-1)
-  const heaviest = holding('heaviest')[0]
+  const oneRepMax = holdersOf('oneRepMax').at(-1)
+  const heaviest = holdersOf('heaviest')[0]
 
   return {
-    heaviest: heaviest ? toEntry(heaviest) : null,
-    oneRepMax: oneRepMax ? toEntry(oneRepMax) : null,
-    mostReps: holding('mostReps')
-      .map(toEntry)
+    heaviest: heaviest ? summarize(heaviest) : null,
+    oneRepMax: oneRepMax ? summarize(oneRepMax) : null,
+    mostReps: holdersOf('mostReps')
+      .map(summarize)
       .sort((a, b) => b.weightLb - a.weightLb),
     oneRepMaxHistory: isCompound
-      ? prs.filter((entry) => entry.achieved.includes('oneRepMax')).map(toEntry)
+      ? setsWithPrs.filter((setWithPrs) => setWithPrs.achieved.includes('oneRepMax')).map(summarize)
       : [],
   }
 }
 
-function toEntry({ set }: SetPrs): PrEntry {
-  return { weightLb: set.weightLb, reps: set.reps, completedAt: set.completedAt }
+function summarize({ set }: SetPrs): SetSummary {
+  return summarizeSet(set)
 }

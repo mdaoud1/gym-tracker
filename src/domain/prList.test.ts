@@ -5,8 +5,8 @@ import { setsInOrder } from './testing/builders.ts'
 const ISOLATION = false
 const COMPOUND = true
 
-/** The PR-list entry a set should appear as. */
-function entry(set: HistorySet) {
+/** How a set should appear in the PR list. */
+function summary(set: HistorySet) {
   return { weightLb: set.weightLb, reps: set.reps, completedAt: set.completedAt }
 }
 
@@ -64,7 +64,7 @@ describe('PR list: 1RM', () => {
     const history = singles()
     const list = prList(history, COMPOUND)
 
-    expect(list.oneRepMaxHistory).toEqual([entry(history[0]), entry(history[2]), entry(history[3])])
+    expect(list.oneRepMaxHistory).toEqual([summary(history[0]), summary(history[2]), summary(history[3])])
     expect(list.oneRepMax).toEqual({
       weightLb: 245,
       reps: 1,
@@ -77,7 +77,7 @@ describe('PR list: 1RM', () => {
     const list = prList(history, ISOLATION)
 
     expect(list.oneRepMaxHistory).toEqual([])
-    expect(list.oneRepMax).toEqual(entry(history[3]))
+    expect(list.oneRepMax).toEqual(summary(history[3]))
   })
 
   it('no singles means no 1RM', () => {
@@ -96,7 +96,7 @@ describe('PR list: warm-ups', () => {
     )
 
     expect(prList(history, COMPOUND)).toEqual({
-      heaviest: entry(history[0]),
+      heaviest: summary(history[0]),
       oneRepMax: null,
       mostReps: [],
       oneRepMaxHistory: [],

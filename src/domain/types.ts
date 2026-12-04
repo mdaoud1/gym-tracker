@@ -44,37 +44,26 @@ export type SetPrs = {
   badge: PrType | null
 }
 
-/** One set as it appears in the PR list. */
-export type PrEntry = {
+/**
+ * A set's weight, reps and completed-at: how Heaviest ever, a top set and
+ * the PR list show one set.
+ */
+export type SetSummary = {
   weightLb: number
   reps: number
   completedAt: string
 }
 
-/** An exercise's PR list: the sets that currently hold each record, plus the 1RM history. */
+/** An exercise's PR list: the sets that currently hold each PR type, plus the 1RM history. */
 export type PrList = {
   /** The current heaviest holder, or null. */
-  heaviest: PrEntry | null
+  heaviest: SetSummary | null
   /** The current 1RM holder, or null. */
-  oneRepMax: PrEntry | null
+  oneRepMax: SetSummary | null
   /** The current most-reps holders, one per weight, heaviest weight first. */
-  mostReps: PrEntry[]
+  mostReps: SetSummary[]
   /** Compound exercises only: every 1RM PR set, oldest first. Empty for isolation. */
-  oneRepMaxHistory: PrEntry[]
-}
-
-/** The heaviest working set ever logged for an exercise. */
-export type HeaviestEver = {
-  weightLb: number
-  reps: number
-  completedAt: string
-}
-
-/** A workout's top set for an exercise: its heaviest working set. */
-export type TopSet = {
-  weightLb: number
-  reps: number
-  completedAt: string
+  oneRepMaxHistory: SetSummary[]
 }
 
 /** One point of an exercise's progress series: a finished workout's top set. */
@@ -145,10 +134,19 @@ export type SetPrefill = {
   isWarmup: boolean
 }
 
+/** A set already logged in this workout exercise, as prefill sees it. */
+export type LoggedSetInput = {
+  setNumber: number
+  weightLb: number
+  reps: number
+  rpe: number | null
+  isWarmup: boolean
+}
+
 /** What prefill looks at, in fallback order. */
 export type SetPrefillSource = {
   /** Sets already logged for this workout exercise, in any order. */
-  currentSets: readonly (SetInput & { setNumber: number })[]
+  currentSets: readonly LoggedSetInput[]
   /** The exercise's Last time, as returned by `lastTime`. */
   lastTime: LastTime | null
   /** The split day's target reps for this exercise, if the workout came from a split day. */

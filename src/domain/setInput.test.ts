@@ -47,6 +47,14 @@ describe('Set validation', () => {
     })
   })
 
+  it('accepts reps up to the largest Postgres integer and rejects one more as out of range', () => {
+    expect(validateSetInput(setInput({ reps: 2147483647 }))).toEqual({ ok: true })
+    expect(validateSetInput(setInput({ reps: 2147483648 }))).toEqual({
+      ok: false,
+      failures: [{ field: 'reps', reason: 'outOfRange' }],
+    })
+  })
+
   it('rejects a fractional rep count', () => {
     expect(validateSetInput(setInput({ reps: 1.5 }))).toEqual({
       ok: false,

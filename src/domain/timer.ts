@@ -1,6 +1,7 @@
 // Rest/Active timer math. Elapsed time is always computed from the stored phase start and
 // the caller's `now`, so it stays correct after the app is backgrounded, locked or killed.
-import type { TimerState, TimerTotals } from './types.ts'
+import { epochMs } from './ordering.ts'
+import type { TimerPhase, TimerState, TimerTotals } from './types.ts'
 
 /** A new workout's timer: Active from now, zero totals. */
 export function startTimer(now: string): TimerState {
@@ -9,7 +10,7 @@ export function startTimer(now: string): TimerState {
 
 /** Whole seconds the current phase has run, rounded down; never below 0 (clock skew). */
 export function currentPhaseElapsed(state: TimerState, now: string): number {
-  const ms = Date.parse(now) - Date.parse(state.phaseStartedAt)
+  const ms = epochMs(now) - epochMs(state.phaseStartedAt)
   return Math.max(0, Math.floor(ms / 1000))
 }
 
@@ -22,7 +23,7 @@ export function runningTotals(state: TimerState, now: string): TimerTotals {
 export function toggleTimer(state: TimerState, now: string): TimerState {
   return {
     ...closePhase(state, now),
-    phase: state.phase === 'active' ? 'rest' : 'active',
+    phase: otherPhase(state.phase),
     phaseStartedAt: now,
   }
 }
@@ -37,8 +38,12 @@ export function finishTimer(state: TimerState, now: string): TimerTotals {
 
 function closePhase(state: TimerState, now: string): TimerTotals {
   const elapsed = currentPhaseElapsed(state, now)
-  return {
-    activeSeconds: state.activeSeconds + (state.phase === 'active' ? elapsed : 0),
-    restSeconds: state.restSeconds + (state.phase === 'rest' ? elapsed : 0),
-  }
+  const { activeSeconds, restSeconds } = state
+  return state.phase === 'active'
+    ? { activeSeconds: activeSeconds + elapsed, restSeconds }
+    : { activeSeconds, restSeconds: restSeconds + elapsed }
+}
+
+function otherPhase(phase: TimerPhase): TimerPhase {
+  return phase === 'active' ? 'rest' : 'active'
 }

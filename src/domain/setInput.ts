@@ -1,6 +1,7 @@
 // Set input rules: validation before save, the −/+ weight step, and prefill for a new set.
 // Validation mirrors the `sets` table checks so nothing the database would refuse is queued.
 import type {
+  LoggedSetInput,
   SetInput,
   SetInputFailure,
   SetInputValidation,
@@ -14,6 +15,8 @@ const MIN_WEIGHT_LB = 0
 const MAX_WEIGHT_LB = 9999.99
 const WEIGHT_STEP_LB = 5
 const MIN_REPS = 1
+/** Largest value Postgres `integer` holds. */
+const MAX_REPS = 2147483647
 const MIN_RPE = 1
 const MAX_RPE = 10
 
@@ -28,7 +31,7 @@ export function validateSetInput(input: SetInput): SetInputValidation {
 
   if (!Number.isInteger(input.reps)) {
     failures.push({ field: 'reps', reason: 'notWholeNumber' })
-  } else if (input.reps < MIN_REPS) {
+  } else if (input.reps < MIN_REPS || input.reps > MAX_REPS) {
     failures.push({ field: 'reps', reason: 'outOfRange' })
   }
 
@@ -58,7 +61,7 @@ export function stepWeight(weightLb: number, direction: WeightStepDirection): nu
  * else no weight, the split day's target reps (if any), not a warm-up. RPE is never prefilled.
  */
 export function prefillSet(source: SetPrefillSource): SetPrefill {
-  const previous = source.currentSets.reduce<SetPrefillSource['currentSets'][number] | null>(
+  const previous = source.currentSets.reduce<LoggedSetInput | null>(
     (latest, set) => (latest === null || set.setNumber > latest.setNumber ? set : latest),
     null,
   )
