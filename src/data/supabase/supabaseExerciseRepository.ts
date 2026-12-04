@@ -1,15 +1,16 @@
-import { validateCustomExerciseInput, type CustomExerciseInput } from '../../domain/index.ts'
+import { duplicateName, validateCustomExerciseInput, type CustomExerciseInput } from '../../domain/index.ts'
 import type { Exercise, ExerciseRepository, ExerciseWriteResult } from '../exerciseRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import type { Tables, TablesUpdate } from './database.types.ts'
+import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
 
 const COLUMNS = 'id, owner_id, name, primary_muscles, equipment, image_url, instructions, is_compound, archived_at'
 
 // PostgREST returns at most 1000 rows per request, so the library is read in pages.
 const PAGE_SIZE = 1000
 
-// invalid_text_representation: an id that is not a UUID names no exercise.
-const INVALID_UUID_CODE = '22P02'
+// An id that is not a UUID names no exercise.
+const INVALID_UUID = new Set([INVALID_UUID_CODE])
 
 function toExercise(row: Tables<'exercises'>): Exercise {
   return {
@@ -40,17 +41,12 @@ function toColumns(input: CustomExerciseInput) {
 }
 
 export function createSupabaseExerciseRepository(client: GymSupabaseClient): ExerciseRepository {
-  async function signedInUserId(): Promise<string | null> {
-    const { data } = await client.auth.getSession()
-    return data.session?.user.id ?? null
-  }
-
   /**
    * Updates one of the user's custom exercises. RLS lets a user update only their own rows, so a
    * missing id, another user's exercise and a built-in all match nothing: `not-found`.
    */
   async function updateOwn(id: string, columns: TablesUpdate<'exercises'>): Promise<ExerciseWriteResult> {
-    if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+    if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
     const { data, error } = await client
       .from('exercises')
       .update(columns)
@@ -58,7 +54,7 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
       .not('owner_id', 'is', null)
       .select(COLUMNS)
       .maybeSingle()
-    if (error) return { ok: false, error: error.code === INVALID_UUID_CODE ? 'not-found' : 'unknown' }
+    if (error) return { ok: false, error: notFoundOrUnknown(error, INVALID_UUID) }
     if (!data) return { ok: false, error: 'not-found' }
     return { ok: true, exercise: toExercise(data) }
   }
@@ -81,7 +77,7 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
     async createCustom(input): Promise<ExerciseWriteResult> {
       const columns = toColumns(input)
       if (!columns) return { ok: false, error: 'invalid-input' }
-      const userId = await signedInUserId()
+      const userId = await signedInUserId(client)
       if (!userId) return { ok: false, error: 'not-signed-in' }
 
       const { data, error } = await client
@@ -100,7 +96,7 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
     },
 
     async duplicate(builtInId) {
-      const userId = await signedInUserId()
+      const userId = await signedInUserId(client)
       if (!userId) return { ok: false, error: 'not-signed-in' }
       const { data: builtIn, error: readError } = await client
         .from('exercises')
@@ -108,14 +104,14 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
         .eq('id', builtInId)
         .is('owner_id', null)
         .maybeSingle()
-      if (readError) return { ok: false, error: readError.code === INVALID_UUID_CODE ? 'not-found' : 'unknown' }
+      if (readError) return { ok: false, error: notFoundOrUnknown(readError, INVALID_UUID) }
       if (!builtIn) return { ok: false, error: 'not-found' }
 
       const { data, error } = await client
         .from('exercises')
         .insert({
           owner_id: userId,
-          name: `${builtIn.name} (copy)`,
+          name: duplicateName(builtIn.name),
           primary_muscles: builtIn.primary_muscles,
           equipment: builtIn.equipment,
           image_url: builtIn.image_url,
@@ -129,7 +125,7 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
     },
 
     async archive(id) {
-      const userId = await signedInUserId()
+      const userId = await signedInUserId(client)
       if (!userId) return { ok: false, error: 'not-signed-in' }
       const { data, error } = await client
         .from('exercises')
@@ -137,7 +133,7 @@ export function createSupabaseExerciseRepository(client: GymSupabaseClient): Exe
         .eq('id', id)
         .eq('owner_id', userId)
         .maybeSingle()
-      if (error) return { ok: false, error: error.code === INVALID_UUID_CODE ? 'not-found' : 'unknown' }
+      if (error) return { ok: false, error: notFoundOrUnknown(error, INVALID_UUID) }
       if (!data) return { ok: false, error: 'not-found' }
       // Already archived: keep the original archived time.
       if (data.archived_at !== null) return { ok: true, exercise: toExercise(data) }
