@@ -4,6 +4,7 @@ import { heaviestEver, historyWithViewedWorkout, lastTime } from '../domain/inde
 import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard, type ExerciseHistoryLines } from './WorkoutExerciseCard.tsx'
+import { TimerHeader } from './TimerHeader.tsx'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   'invalid-input': "Couldn't discard the workout.",
@@ -42,6 +43,7 @@ export function WorkoutScreen({
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
+      <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
       {history.status === 'error' && (
         <p role="alert" className="text-sm text-red-400">
           Couldn't load Last time and Heaviest ever.{' '}
