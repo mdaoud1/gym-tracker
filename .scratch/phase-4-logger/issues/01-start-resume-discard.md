@@ -4,14 +4,14 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Migration is additive only. Targets use the same 1–99 whole-number checks as split day exercises. Both functions are security invoker.
-- [ ] `start_workout(split_day_id | null, started_at)` creates the workout in the Active phase with phase start = started_at and zero totals, copies the split day's exercises with positions and targets (archived ones included), and returns the id. It fails when a workout is already in progress or the split day isn't the caller's.
-- [ ] `delete_set(set_id)` deletes the set and renumbers the remaining sets of that workout exercise 1..n in one transaction (deferred uniqueness). A missing set succeeds.
-- [ ] `WorkoutRepository` gains `start`, `getInProgress`, `get` (the workout tree in the spec) and `discard`. `start` returns `conflict` when a workout is already in progress. All timestamps come from the client clock.
-- [ ] Today with no workout in progress: "Start {split day}" under the next split day, and "Start empty workout" in every state, including no splits, no active split and no split days.
-- [ ] Today with a workout in progress: the workout screen listing its exercises (name, archived marker, target hint). It comes back as it was after the app is reloaded.
-- [ ] Discard (in progress only) asks for confirmation, deletes the workout and returns Today to the Start state. The rotation is unaffected.
-- [ ] Contract tests (users A/B): start from a split day copies order and targets; later split edits don't change the workout; start empty works; a second start is `conflict`; starting with B's split day fails; `delete_set` renumbers and is idempotent; `getInProgress` and `get` return the tree; discard removes everything; B can't read or change A's.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] Migration is additive only. Targets use the same 1–99 whole-number checks as split day exercises. Both functions are security invoker.
+- [x] `start_workout(split_day_id | null, started_at)` creates the workout in the Active phase with phase start = started_at and zero totals, copies the split day's exercises with positions and targets (archived ones included), and returns the id. It fails when a workout is already in progress or the split day isn't the caller's.
+- [x] `delete_set(set_id)` deletes the set and renumbers the remaining sets of that workout exercise 1..n in one transaction (deferred uniqueness). A missing set succeeds.
+- [x] `WorkoutRepository` gains `start`, `getInProgress`, `get` (the workout tree in the spec) and `discard`. `start` returns `conflict` when a workout is already in progress. All timestamps come from the client clock.
+- [x] Today with no workout in progress: "Start {split day}" under the next split day, and "Start empty workout" in every state, including no splits, no active split and no split days.
+- [x] Today with a workout in progress: the workout screen listing its exercises (name, archived marker, target hint). It comes back as it was after the app is reloaded.
+- [x] Discard (in progress only) asks for confirmation, deletes the workout and returns Today to the Start state. The rotation is unaffected.
+- [x] Contract tests (users A/B): start from a split day copies order and targets; later split edits don't change the workout; start empty works; a second start is `conflict`; starting with B's split day fails; `delete_set` renumbers and is idempotent; `getInProgress` and `get` return the tree; discard removes everything; B can't read or change A's.
+- [x] `tsc --noEmit` and `vitest run` pass.
