@@ -45,5 +45,5 @@ export function App() {
   if (state.status === 'offline') return <OfflineScreen onRetry={loadSession} />
   if (!state.session) return <SignInScreen auth={authRepository} />
   // Keyed by user so a different sign-in starts with fresh tabs and reloads the library.
-  return <AppShell key={state.session.userId} session={state.session} auth={authRepository} />
+  return <AppShell key={state.session.userId} />
 }

@@ -3,8 +3,6 @@ import {
   exerciseRepository,
   splitRepository,
   workoutRepository,
-  type AuthRepository,
-  type AuthSession,
 } from '../data/index.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
@@ -36,7 +34,7 @@ const tabs: { id: Tab; label: string }[] = [
 ]
 
 /** The signed-in app: one screen per tab above a bottom tab bar. */
-export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRepository }) {
+export function AppShell() {
   const [tab, setTab] = useState<Tab>('today')
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
@@ -52,8 +50,6 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
       <main className="relative min-h-0 flex-1">
         <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <TodayScreen
-            session={session}
-            auth={auth}
             splits={splits}
             finished={finished}
             library={library}
