@@ -6,10 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] `WorkoutRepository` (new, exported from the data layer's public surface) with one read: the user's finished workouts as rotation refs (split day id, ended at).
-- [ ] Contract tests: returns only finished workouts of the signed-in user (in-progress excluded); B never sees A's workouts.
-- [ ] Today computes the next split day with the existing domain `nextSplitDay`; no new rotation logic in the UI.
-- [ ] Shows active split name, next split day name, and its exercises with targets (archived marked).
-- [ ] Empty states for no splits / no active split / no split days, each linking to Splits.
-- [ ] Loading and error states; sign-out control kept on Today.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
+- [x] `WorkoutRepository` (new, exported from the data layer's public surface) with one read: the user's finished workouts as rotation refs (split day id, ended at).
+- [x] Contract tests: returns only finished workouts of the signed-in user (in-progress excluded); B never sees A's workouts.
+- [x] Today computes the next split day with the existing domain `nextSplitDay`; no new rotation logic in the UI.
+- [x] Shows active split name, next split day name, and its exercises with targets (archived marked).
+- [x] Empty states for no splits / no active split / no split days, each linking to Splits.
+- [x] Loading and error states; sign-out control kept on Today.
+- [x] `tsc --noEmit` and `vitest run` pass
+- [ ] Checked by hand on iPhone Safari.

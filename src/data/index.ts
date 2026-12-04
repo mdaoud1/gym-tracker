@@ -4,6 +4,7 @@ import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.
 import { createSupabaseBodyWeightRepository } from './supabase/supabaseBodyWeightRepository.ts'
 import { createSupabaseExerciseRepository } from './supabase/supabaseExerciseRepository.ts'
 import { createSupabaseSplitRepository } from './supabase/supabaseSplitRepository.ts'
+import { createSupabaseWorkoutRepository } from './supabase/supabaseWorkoutRepository.ts'
 
 export type {
   AuthRepository,
@@ -32,6 +33,7 @@ export type {
   SplitWriteError,
   SplitWriteResult,
 } from './splitRepository.ts'
+export type { WorkoutRepository } from './workoutRepository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -45,3 +47,4 @@ export const authRepository = createSupabaseAuthRepository(client)
 export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
 export const exerciseRepository = createSupabaseExerciseRepository(client)
 export const splitRepository = createSupabaseSplitRepository(client)
+export const workoutRepository = createSupabaseWorkoutRepository(client)

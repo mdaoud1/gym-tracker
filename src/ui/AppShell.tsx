@@ -1,9 +1,16 @@
 import { useState } from 'react'
-import { exerciseRepository, splitRepository, type AuthRepository, type AuthSession } from '../data/index.ts'
+import {
+  exerciseRepository,
+  splitRepository,
+  workoutRepository,
+  type AuthRepository,
+  type AuthSession,
+} from '../data/index.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
+import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
 import { useSplits } from './useSplits.ts'
 
 type Tab = 'today' | 'exercises' | 'splits'
@@ -19,13 +26,21 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const [tab, setTab] = useState<Tab>('today')
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
+  const finished = useFinishedWorkouts(workoutRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
     <div className="flex h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] flex-col bg-zinc-950 text-zinc-100">
       <main className="relative min-h-0 flex-1">
         <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <TodayScreen session={session} auth={auth} />
+          <TodayScreen
+            session={session}
+            auth={auth}
+            splits={splits}
+            finished={finished}
+            library={library}
+            onOpenSplits={() => setTab('splits')}
+          />
         </section>
         <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <ExercisesTab library={library} />
