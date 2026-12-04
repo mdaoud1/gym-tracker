@@ -37,3 +37,12 @@ export type {
   CustomExerciseValidation,
 } from './types.ts'
 export { validateCustomExerciseInput } from './customExercise.ts'
+export type {
+  SplitTargetFailure,
+  SplitTargetFailureReason,
+  SplitTargetField,
+  SplitTargets,
+  SplitTargetValidation,
+  TargetStepDirection,
+} from './types.ts'
+export { DEFAULT_SPLIT_TARGETS, stepTarget, validateSplitTargets } from './splitTargets.ts'

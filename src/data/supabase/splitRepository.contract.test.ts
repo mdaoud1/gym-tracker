@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { signInAs, type SignedInTestUser } from './contractTestClients.ts'
 import { createSupabaseSplitRepository } from './supabaseSplitRepository.ts'
-import type { Split, SplitDay, SplitRepository } from '../splitRepository.ts'
+import type { Split, SplitDay, SplitDayExercise, SplitRepository } from '../splitRepository.ts'
+
+// free-exercise-db `Barbell_Squat` by its deterministic id. Needs the seed to have run against the hosted project.
+const SEEDED_SQUAT_ID = '72df10b9-a61d-58cc-ade2-292b37e02a9c'
 
 describe('SplitRepository', () => {
   let a: SignedInTestUser
@@ -291,6 +294,195 @@ describe('SplitRepository', () => {
       { id: push.id, name: 'Push', position: 0 },
       { id: pull.id, name: 'Pull', position: 1 },
     ])
+  })
+
+  async function createCustomExercise(name: string, archived = false): Promise<string> {
+    const { data, error } = await a.client
+      .from('exercises')
+      .insert({
+        owner_id: a.session.userId,
+        name,
+        primary_muscles: ['chest'],
+        archived_at: archived ? '2026-01-01T00:00:00+00:00' : null,
+      })
+      .select('id')
+      .single()
+    if (error) throw new Error(error.message)
+    aExerciseIds.push(data.id)
+    return data.id
+  }
+
+  async function addExercise(splitDayId: string, exerciseId: string): Promise<SplitDayExercise> {
+    const result = await aRepo.addSplitDayExercise(splitDayId, exerciseId)
+    if (!result.ok) throw new Error(`A could not add exercise to split day: ${result.error}`)
+    return result.splitDayExercise
+  }
+
+  async function exercisesOf(splitId: string, splitDayId: string): Promise<SplitDayExercise[] | undefined> {
+    return (await aRepo.list()).find((s) => s.id === splitId)?.days.find((d) => d.id === splitDayId)?.exercises
+  }
+
+  it('adds exercises at the end of a split day with the default 3 × 10 targets, built-ins included', async () => {
+    const split = await createSplit('Contract test: add exercises')
+    const push = await addSplitDay(split.id, 'Push')
+    const fly = await createCustomExercise('Contract test: cable fly')
+
+    const first = await aRepo.addSplitDayExercise(push.id, SEEDED_SQUAT_ID)
+    const second = await aRepo.addSplitDayExercise(push.id, fly)
+
+    if (!first.ok || !second.ok) throw new Error('A could not add exercises')
+    expect(first.splitDayExercise).toEqual({
+      id: first.splitDayExercise.id,
+      exerciseId: SEEDED_SQUAT_ID,
+      exerciseName: 'Barbell Squat',
+      exerciseArchived: false,
+      position: 0,
+      targetSets: 3,
+      targetReps: 10,
+    })
+    expect(second.splitDayExercise).toEqual({
+      id: second.splitDayExercise.id,
+      exerciseId: fly,
+      exerciseName: 'Contract test: cable fly',
+      exerciseArchived: false,
+      position: 1,
+      targetSets: 3,
+      targetReps: 10,
+    })
+    expect(await exercisesOf(split.id, push.id)).toEqual([first.splitDayExercise, second.splitDayExercise])
+  })
+
+  it('updates target sets × reps; targets outside 1..99 or not whole are invalid input, changing nothing', async () => {
+    const split = await createSplit('Contract test: targets')
+    const legs = await addSplitDay(split.id, 'Legs')
+    const item = await addExercise(legs.id, await createCustomExercise('Contract test: hack squat'))
+
+    const updated = await aRepo.updateSplitDayExerciseTargets(item.id, { targetSets: 5, targetReps: 5 })
+    const zero = await aRepo.updateSplitDayExerciseTargets(item.id, { targetSets: 0, targetReps: 5 })
+    const fraction = await aRepo.updateSplitDayExerciseTargets(item.id, { targetSets: 4, targetReps: 7.5 })
+    const tooMany = await aRepo.updateSplitDayExerciseTargets(item.id, { targetSets: 100, targetReps: 5 })
+
+    expect([updated, zero, fraction, tooMany]).toEqual([
+      { ok: true },
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+    ])
+    expect((await exercisesOf(split.id, legs.id))?.map(({ targetSets, targetReps }) => ({ targetSets, targetReps }))).toEqual([
+      { targetSets: 5, targetReps: 5 },
+    ])
+  })
+
+  it('removes an exercise from a split day without renumbering the rest; removing it again is not found', async () => {
+    const split = await createSplit('Contract test: remove exercise')
+    const pull = await addSplitDay(split.id, 'Pull')
+    const row = await addExercise(pull.id, await createCustomExercise('Contract test: row'))
+    const curl = await addExercise(pull.id, await createCustomExercise('Contract test: curl'))
+    const shrug = await addExercise(pull.id, await createCustomExercise('Contract test: shrug'))
+
+    const removed = await aRepo.removeSplitDayExercise(curl.id)
+    const again = await aRepo.removeSplitDayExercise(curl.id)
+
+    expect([removed, again]).toEqual([{ ok: true }, { ok: false, error: 'not-found' }])
+    expect((await exercisesOf(split.id, pull.id))?.map(({ id, position }) => ({ id, position }))).toEqual([
+      { id: row.id, position: 0 },
+      { id: shrug.id, position: 2 },
+    ])
+  })
+
+  it('reorders a split day’s exercises into the requested order, renumbering positions from 0', async () => {
+    const split = await createSplit('Contract test: reorder exercises')
+    const push = await addSplitDay(split.id, 'Push')
+    const bench = await addExercise(push.id, await createCustomExercise('Contract test: press'))
+    const fly = await addExercise(push.id, await createCustomExercise('Contract test: fly'))
+    const dip = await addExercise(push.id, await createCustomExercise('Contract test: dip'))
+    await aRepo.updateSplitDayExerciseTargets(fly.id, { targetSets: 2, targetReps: 15 })
+
+    const result = await aRepo.reorderSplitDayExercises(push.id, [dip.id, bench.id, fly.id])
+
+    expect(result).toEqual({ ok: true })
+    expect((await exercisesOf(split.id, push.id))?.map(({ id, position, targetSets, targetReps }) => ({ id, position, targetSets, targetReps }))).toEqual([
+      { id: dip.id, position: 0, targetSets: 3, targetReps: 10 },
+      { id: bench.id, position: 1, targetSets: 3, targetReps: 10 },
+      { id: fly.id, position: 2, targetSets: 2, targetReps: 15 },
+    ])
+  })
+
+  it("rejects a reorder that isn't exactly the split day's current exercises, changing nothing", async () => {
+    const split = await createSplit('Contract test: stale exercise reorder')
+    const push = await addSplitDay(split.id, 'Push')
+    const pull = await addSplitDay(split.id, 'Pull')
+    const press = await addExercise(push.id, await createCustomExercise('Contract test: ohp'))
+    const raise = await addExercise(push.id, await createCustomExercise('Contract test: raise'))
+    const row = await addExercise(pull.id, await createCustomExercise('Contract test: pendlay'))
+
+    const missing = await aRepo.reorderSplitDayExercises(push.id, [raise.id])
+    const foreign = await aRepo.reorderSplitDayExercises(push.id, [raise.id, press.id, row.id])
+    const repeated = await aRepo.reorderSplitDayExercises(push.id, [raise.id, raise.id])
+
+    expect([missing, foreign, repeated]).toEqual([
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+    ])
+    expect((await exercisesOf(split.id, push.id))?.map((e) => e.id)).toEqual([press.id, raise.id])
+    expect((await exercisesOf(split.id, pull.id))?.map((e) => e.id)).toEqual([row.id])
+  })
+
+  it('keeps an archived custom exercise on a split day, listed with its archived flag', async () => {
+    const split = await createSplit('Contract test: archived on day')
+    const arms = await addSplitDay(split.id, 'Arms')
+    const exerciseId = await createCustomExercise('Contract test: preacher curl')
+    const item = await addExercise(arms.id, exerciseId)
+
+    const archived = await a.client.from('exercises').update({ archived_at: '2026-02-01T00:00:00+00:00' }).eq('id', exerciseId)
+    if (archived.error) throw new Error(archived.error.message)
+
+    expect(await exercisesOf(split.id, arms.id)).toEqual([{ ...item, exerciseArchived: true }])
+  })
+
+  it('adding an exercise the user cannot read is not found', async () => {
+    const split = await createSplit('Contract test: foreign exercise')
+    const push = await addSplitDay(split.id, 'Push')
+    const bCustom = await b.client
+      .from('exercises')
+      .insert({ owner_id: b.session.userId, name: 'Contract test: B secret', primary_muscles: ['chest'] })
+      .select('id')
+      .single()
+    if (bCustom.error) throw new Error(bCustom.error.message)
+
+    try {
+      const result = await aRepo.addSplitDayExercise(push.id, bCustom.data.id)
+      const missing = await aRepo.addSplitDayExercise(push.id, '00000000-0000-0000-0000-000000000000')
+
+      expect([result, missing]).toEqual([
+        { ok: false, error: 'not-found' },
+        { ok: false, error: 'not-found' },
+      ])
+      expect(await exercisesOf(split.id, push.id)).toEqual([])
+    } finally {
+      await b.client.from('exercises').delete().eq('id', bCustom.data.id)
+    }
+  })
+
+  it("B cannot add to, change, reorder or remove A's split day exercises", async () => {
+    const split = await createSplit('Contract test: A exercises private')
+    const push = await addSplitDay(split.id, 'Push')
+    const press = await addExercise(push.id, await createCustomExercise('Contract test: A press'))
+    const fly = await addExercise(push.id, await createCustomExercise('Contract test: A fly'))
+
+    const added = await bRepo.addSplitDayExercise(push.id, SEEDED_SQUAT_ID)
+    const updated = await bRepo.updateSplitDayExerciseTargets(press.id, { targetSets: 9, targetReps: 9 })
+    const reordered = await bRepo.reorderSplitDayExercises(push.id, [fly.id, press.id])
+    const removed = await bRepo.removeSplitDayExercise(press.id)
+
+    expect([added, updated, reordered, removed]).toEqual([
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+    ])
+    expect(await exercisesOf(split.id, push.id)).toEqual([press, fly])
   })
 
   // Needs migration 20261205010000_add_set_active_split.sql pushed to the hosted project.

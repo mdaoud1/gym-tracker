@@ -1,15 +1,28 @@
-import type { Split, SplitRepository } from '../splitRepository.ts'
+import { DEFAULT_SPLIT_TARGETS, validateSplitTargets, type SplitTargets } from '../../domain/index.ts'
+import type { Split, SplitDayExercise, SplitRepository } from '../splitRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 
+const EXERCISE_ITEM = 'id, exercise_id, position, target_sets, target_reps, exercises (name, archived_at)'
 const TREE = `id, name, is_active,
   split_days (id, name, position,
-    split_day_exercises (id, exercise_id, position, target_sets, target_reps, exercises (name, archived_at)))`
+    split_day_exercises (${EXERCISE_ITEM}))`
 
 // Postgres unique_violation: another split became active first (the one-active-split index).
 const UNIQUE_VIOLATION = '23505'
 // set_active_split raises no_data_found (P0002) for a split that isn't the caller's;
 // invalid_text_representation (22P02) is an id that isn't a UUID at all.
 const NOT_FOUND_CODES = new Set(['P0002', '22P02'])
+// Adding an exercise: RLS refuses one the user can't read (42501); a missing one fails the foreign key (23503).
+const EXERCISE_NOT_FOUND_CODES = new Set(['42501', '23503', '22P02'])
+
+type SplitDayExerciseRow = {
+  id: string
+  exercise_id: string
+  position: number
+  target_sets: number
+  target_reps: number
+  exercises: { name: string; archived_at: string | null } | null
+}
 
 type SplitRow = {
   id: string
@@ -19,15 +32,24 @@ type SplitRow = {
     id: string
     name: string
     position: number
-    split_day_exercises: {
-      id: string
-      exercise_id: string
-      position: number
-      target_sets: number
-      target_reps: number
-      exercises: { name: string; archived_at: string | null } | null
-    }[]
+    split_day_exercises: SplitDayExerciseRow[]
   }[]
+}
+
+function toSplitDayExercise(item: SplitDayExerciseRow): SplitDayExercise {
+  return {
+    id: item.id,
+    exerciseId: item.exercise_id,
+    exerciseName: item.exercises?.name ?? '',
+    exerciseArchived: item.exercises?.archived_at != null,
+    position: item.position,
+    targetSets: item.target_sets,
+    targetReps: item.target_reps,
+  }
+}
+
+function toTargetColumns(targets: SplitTargets) {
+  return { target_sets: targets.targetSets, target_reps: targets.targetReps }
 }
 
 function toSplit(row: SplitRow): Split {
@@ -39,15 +61,7 @@ function toSplit(row: SplitRow): Split {
       id: day.id,
       name: day.name,
       position: day.position,
-      exercises: day.split_day_exercises.map((item) => ({
-        id: item.id,
-        exerciseId: item.exercise_id,
-        exerciseName: item.exercises?.name ?? '',
-        exerciseArchived: item.exercises?.archived_at != null,
-        position: item.position,
-        targetSets: item.target_sets,
-        targetReps: item.target_reps,
-      })),
+      exercises: day.split_day_exercises.map(toSplitDayExercise),
     })),
   }
 }
@@ -172,6 +186,73 @@ export function createSupabaseSplitRepository(client: GymSupabaseClient): SplitR
       // One request rewrites every position (there is no unique index on position, so no swap conflicts).
       const rows = splitDayIds.map((id, position) => ({ id, split_id: splitId, name: names.get(id)!, position }))
       const { error } = await client.from('split_days').upsert(rows, { onConflict: 'id' })
+      return error ? { ok: false, error: 'unknown' } : { ok: true }
+    },
+
+    async addSplitDayExercise(splitDayId, exerciseId) {
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      // Reading the split day first tells "not mine or missing" apart and finds the end of its list.
+      const day = await client
+        .from('split_days')
+        .select('id, split_day_exercises (position)')
+        .eq('id', splitDayId)
+        .maybeSingle()
+      if (day.error) return { ok: false, error: NOT_FOUND_CODES.has(day.error.code) ? 'not-found' : 'unknown' }
+      if (!day.data) return { ok: false, error: 'not-found' }
+      const position = Math.max(-1, ...day.data.split_day_exercises.map((item) => item.position)) + 1
+
+      const { data, error } = await client
+        .from('split_day_exercises')
+        .insert({ split_day_id: splitDayId, exercise_id: exerciseId, position, ...toTargetColumns(DEFAULT_SPLIT_TARGETS) })
+        .select(EXERCISE_ITEM)
+        .single()
+      // RLS refuses an exercise the user can't read; a missing one fails the foreign key.
+      if (error) return { ok: false, error: EXERCISE_NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return { ok: true, splitDayExercise: toSplitDayExercise(data) }
+    },
+
+    async updateSplitDayExerciseTargets(splitDayExerciseId, targets) {
+      if (!validateSplitTargets(targets).ok) return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      const { data, error } = await client
+        .from('split_day_exercises')
+        .update(toTargetColumns(targets))
+        .eq('id', splitDayExerciseId)
+        .select('id')
+      if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async removeSplitDayExercise(splitDayExerciseId) {
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      // The others keep their positions: gaps are harmless, positions only sort.
+      const { data, error } = await client.from('split_day_exercises').delete().eq('id', splitDayExerciseId).select('id')
+      if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async reorderSplitDayExercises(splitDayId, splitDayExerciseIds) {
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      const day = await client
+        .from('split_days')
+        .select('id, split_day_exercises (id, exercise_id, target_sets, target_reps)')
+        .eq('id', splitDayId)
+        .maybeSingle()
+      if (day.error) return { ok: false, error: NOT_FOUND_CODES.has(day.error.code) ? 'not-found' : 'unknown' }
+      if (!day.data) return { ok: false, error: 'not-found' }
+      const items = new Map(day.data.split_day_exercises.map((item) => [item.id, item]))
+      // Exactly the day's current exercises: an upsert must never insert one back or move one in from elsewhere.
+      if (new Set(splitDayExerciseIds).size !== items.size || !splitDayExerciseIds.every((id) => items.has(id))) {
+        return { ok: false, error: 'invalid-input' }
+      }
+
+      // One request rewrites every position (no unique index on position, so no swap conflicts).
+      const rows = splitDayExerciseIds.map((id, position) => ({ ...items.get(id)!, split_day_id: splitDayId, position }))
+      const { error } = await client.from('split_day_exercises').upsert(rows, { onConflict: 'id' })
       return error ? { ok: false, error: 'unknown' } : { ok: true }
     },
   }

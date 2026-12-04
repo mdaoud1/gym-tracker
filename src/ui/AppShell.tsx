@@ -31,7 +31,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <ExercisesTab library={library} />
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <SplitsScreen splits={splits} />
+          <SplitsScreen splits={splits} library={library} />
         </section>
       </main>
       <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900">

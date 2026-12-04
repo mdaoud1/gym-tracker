@@ -183,6 +183,27 @@ export type CustomExerciseValidation =
   | { ok: true; input: CustomExerciseInput }
   | { ok: false; failures: CustomExerciseFailure[] }
 
+/** A split day exercise's plan: how many sets of how many reps. */
+export type SplitTargets = {
+  targetSets: number
+  targetReps: number
+}
+
+export type SplitTargetField = 'targetSets' | 'targetReps'
+
+export type SplitTargetFailureReason = 'outOfRange' | 'notWholeNumber'
+
+export type SplitTargetFailure = {
+  field: SplitTargetField
+  reason: SplitTargetFailureReason
+}
+
+/** Either ok, or every failure found (one per field at most). */
+export type SplitTargetValidation = { ok: true } | { ok: false; failures: SplitTargetFailure[] }
+
+/** Which target button was tapped: + is up, − is down. */
+export type TargetStepDirection = 'up' | 'down'
+
 /** What exercise search looks at. The data layer's exercise has these fields and more. */
 export type SearchableExercise = {
   id: string

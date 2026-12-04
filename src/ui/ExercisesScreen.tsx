@@ -60,7 +60,8 @@ export function ExercisesScreen({
   )
 }
 
-function SearchControls(props: {
+/** The search box and muscle chips, shared by the library and the split day exercise picker. */
+export function SearchControls(props: {
   query: string
   onQueryChange: (query: string) => void
   muscle: Muscle | null
@@ -108,15 +109,18 @@ function SearchControls(props: {
   )
 }
 
-function ExerciseList(props: {
+/** Search results (archived hidden), or an empty state offering to clear the search or add a custom exercise. */
+export function ExerciseList(props: {
   exercises: Exercise[]
   query: string
   muscle: Muscle | null
   onClear: () => void
   onNew: () => void
   onOpen: (exerciseId: string) => void
+  /** The empty state's add button. */
+  newLabel?: string
 }) {
-  const { exercises, query, muscle, onClear, onNew, onOpen } = props
+  const { exercises, query, muscle, onClear, onNew, onOpen, newLabel = '+ New exercise' } = props
   const results = useMemo(() => searchExercises(exercises, query, muscle), [exercises, query, muscle])
   if (results.length === 0) {
     if (query.trim() === '' && muscle === null) return <p className="p-4 text-zinc-400">No exercises yet.</p>
@@ -136,7 +140,7 @@ function ExerciseList(props: {
             onClick={onNew}
             className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold text-emerald-400"
           >
-            + New exercise
+            {newLabel}
           </button>
         </div>
       </div>

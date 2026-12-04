@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Split, SplitDay, SplitRepository, SplitWriteError } from '../data/index.ts'
+import type { Split, SplitDay, SplitDayExercise, SplitRepository, SplitWriteError } from '../data/index.ts'
+import type { SplitTargets } from '../domain/index.ts'
 
 /** What a split change returns to the screen: ok, or why it failed (the change has been undone). */
 export type SplitChangeResult = { ok: true } | { ok: false; error: SplitWriteError }
@@ -14,6 +15,22 @@ export type SplitActions = {
   removeSplitDay(splitId: string, splitDayId: string): Promise<SplitChangeResult>
   /** Moves a split day one place earlier (-1) or later (+1) in the rotation. */
   moveSplitDay(splitId: string, splitDayId: string, offset: -1 | 1): Promise<SplitChangeResult>
+  /** Adds an exercise at the end of a split day with the default targets. */
+  addSplitDayExercise(splitId: string, splitDayId: string, exerciseId: string): Promise<SplitChangeResult>
+  updateSplitDayExerciseTargets(
+    splitId: string,
+    splitDayId: string,
+    splitDayExerciseId: string,
+    targets: SplitTargets,
+  ): Promise<SplitChangeResult>
+  removeSplitDayExercise(splitId: string, splitDayId: string, splitDayExerciseId: string): Promise<SplitChangeResult>
+  /** Moves an exercise one place earlier (-1) or later (+1) on its split day. */
+  moveSplitDayExercise(
+    splitId: string,
+    splitDayId: string,
+    splitDayExerciseId: string,
+    offset: -1 | 1,
+  ): Promise<SplitChangeResult>
 }
 
 export type SplitsState =
@@ -25,8 +42,29 @@ function byName(a: Split, b: Split): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
 }
 
-function byPosition(a: SplitDay, b: SplitDay): number {
+function byPosition(a: { id: string; position: number }, b: { id: string; position: number }): number {
   return a.position - b.position || a.id.localeCompare(b.id)
+}
+
+/**
+ * Moves the item `offset` places in a list sorted by position, renumbering positions 0..n−1 as the
+ * repository saves them. Returns the new id order and a way to put the old positions back, or null
+ * when the item can't move that way.
+ */
+function moved<T extends { id: string; position: number }>(items: T[], id: string, offset: -1 | 1) {
+  const from = items.findIndex((item) => item.id === id)
+  const to = from + offset
+  if (from < 0 || to < 0 || to >= items.length) return null
+  const order = items.map((item) => item.id)
+  order.splice(to, 0, ...order.splice(from, 1))
+  const previousPositions = new Map(items.map((item) => [item.id, item.position]))
+  return {
+    order,
+    apply: (current: T[]) =>
+      current.map((item) => (order.includes(item.id) ? { ...item, position: order.indexOf(item.id) } : item)).sort(byPosition),
+    restore: (current: T[]) =>
+      current.map((item) => ({ ...item, position: previousPositions.get(item.id) ?? item.position })).sort(byPosition),
+  }
 }
 
 /** Repository calls can reject (e.g. a dropped connection); treat that like any other failed save. */
@@ -71,12 +109,22 @@ export function useSplits(repository: SplitRepository): SplitsState {
     [update],
   )
 
+  const updateExercises = useCallback(
+    (splitId: string, splitDayId: string, change: (items: SplitDayExercise[]) => SplitDayExercise[]) =>
+      updateDays(splitId, (days) =>
+        days.map((day) => (day.id === splitDayId ? { ...day, exercises: change(day.exercises) } : day)),
+      ),
+    [updateDays],
+  )
+
   // The latest rendered splits, so an action can note what to restore before it changes anything.
   const latest = useRef<Split[]>([])
   latest.current = state.status === 'ready' ? state.splits : []
 
   const actions = useMemo<SplitActions>(() => {
     const daysOf = (splitId: string) => latest.current.find((split) => split.id === splitId)?.days ?? []
+    const exercisesOf = (splitId: string, splitDayId: string) =>
+      daysOf(splitId).find((day) => day.id === splitDayId)?.exercises ?? []
 
     return {
       async create(name) {
@@ -138,32 +186,50 @@ export function useSplits(repository: SplitRepository): SplitsState {
       },
 
       async moveSplitDay(splitId, splitDayId, offset) {
-        const days = daysOf(splitId)
-        const from = days.findIndex((day) => day.id === splitDayId)
-        const to = from + offset
-        if (from < 0 || to < 0 || to >= days.length) return { ok: true }
-        const order = days.map((day) => day.id)
-        order.splice(to, 0, ...order.splice(from, 1))
-        const previousPositions = new Map(days.map((day) => [day.id, day.position]))
+        const move = moved(daysOf(splitId), splitDayId, offset)
+        if (!move) return { ok: true }
+        updateDays(splitId, move.apply)
+        const result = await attempt(() => repository.reorderSplitDays(splitId, move.order))
+        if (!result.ok) updateDays(splitId, move.restore)
+        return result
+      },
 
-        // Positions are rewritten 0..n−1, matching what the repository saves.
-        updateDays(splitId, (current) =>
-          current
-            .map((day) => (order.includes(day.id) ? { ...day, position: order.indexOf(day.id) } : day))
-            .sort(byPosition),
-        )
-        const result = await attempt(() => repository.reorderSplitDays(splitId, order))
-        if (!result.ok) {
-          updateDays(splitId, (current) =>
-            current
-              .map((day) => ({ ...day, position: previousPositions.get(day.id) ?? day.position }))
-              .sort(byPosition),
-          )
+      async addSplitDayExercise(splitId, splitDayId, exerciseId) {
+        const result = await attempt(() => repository.addSplitDayExercise(splitDayId, exerciseId))
+        if (result.ok) updateExercises(splitId, splitDayId, (items) => [...items, result.splitDayExercise].sort(byPosition))
+        return result.ok ? { ok: true } : result
+      },
+
+      async updateSplitDayExerciseTargets(splitId, splitDayId, splitDayExerciseId, targets) {
+        const item = exercisesOf(splitId, splitDayId).find((entry) => entry.id === splitDayExerciseId)
+        const setTargets = (to: SplitTargets) => (items: SplitDayExercise[]) =>
+          items.map((entry) => (entry.id === splitDayExerciseId ? { ...entry, ...to } : entry))
+        updateExercises(splitId, splitDayId, setTargets(targets))
+        const result = await attempt(() => repository.updateSplitDayExerciseTargets(splitDayExerciseId, targets))
+        if (!result.ok && item) {
+          updateExercises(splitId, splitDayId, setTargets({ targetSets: item.targetSets, targetReps: item.targetReps }))
         }
         return result
       },
+
+      async removeSplitDayExercise(splitId, splitDayId, splitDayExerciseId) {
+        const removed = exercisesOf(splitId, splitDayId).find((entry) => entry.id === splitDayExerciseId)
+        updateExercises(splitId, splitDayId, (items) => items.filter((entry) => entry.id !== splitDayExerciseId))
+        const result = await attempt(() => repository.removeSplitDayExercise(splitDayExerciseId))
+        if (!result.ok && removed) updateExercises(splitId, splitDayId, (items) => [...items, removed].sort(byPosition))
+        return result
+      },
+
+      async moveSplitDayExercise(splitId, splitDayId, splitDayExerciseId, offset) {
+        const move = moved(exercisesOf(splitId, splitDayId), splitDayExerciseId, offset)
+        if (!move) return { ok: true }
+        updateExercises(splitId, splitDayId, move.apply)
+        const result = await attempt(() => repository.reorderSplitDayExercises(splitDayId, move.order))
+        if (!result.ok) updateExercises(splitId, splitDayId, move.restore)
+        return result
+      },
     }
-  }, [repository, update, updateDays])
+  }, [repository, update, updateDays, updateExercises])
 
   if (state.status === 'error') return { status: 'error', retry }
   if (state.status === 'loading') return state
