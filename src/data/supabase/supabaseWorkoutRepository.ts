@@ -122,7 +122,11 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (Number.isNaN(Date.parse(startedAt))) return { ok: false, error: 'invalid-input' }
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 
-      const { data, error } = await client.rpc('start_workout', { split_day_id: splitDayId, started_at: startedAt })
+      // The generated types mark every function argument non-null; start_workout takes null for an empty workout.
+      const { data, error } = await client.rpc('start_workout', {
+        split_day_id: splitDayId as string,
+        started_at: startedAt,
+      })
       if (error?.code === UNIQUE_VIOLATION) return { ok: false, error: 'conflict' }
       if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
       return { ok: true, workoutId: data }
