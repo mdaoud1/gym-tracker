@@ -4,8 +4,10 @@ import type { Exercise } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
+import { heaviestEver, historyWithViewedWorkout, lastTime } from '../domain/index.ts'
+import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
-import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
+import { WorkoutExerciseCard, type ExerciseHistoryLines } from './WorkoutExerciseCard.tsx'
 import { TimerHeader } from './TimerHeader.tsx'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
@@ -33,10 +35,29 @@ export function WorkoutScreen({
 }) {
   const { session, state } = useWorkoutSession(repository, loaded)
   const { workout } = state
+  const history = useExerciseHistory(
+    repository,
+    workout.exercises.map((item) => item.exerciseId),
+  )
+  /** Last time and Heaviest ever from the loaded history plus this workout's current sets; null until loaded. */
+  function historyLines(exerciseId: string): ExerciseHistoryLines | null {
+    const loaded = history.status === 'ready' ? history.byExercise[exerciseId] : undefined
+    if (loaded === undefined) return null
+    const merged = historyWithViewedWorkout(loaded, workout, exerciseId)
+    return { lastTime: lastTime(merged, workout), heaviestEver: heaviestEver(merged) }
+  }
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
       <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
+      {history.status === 'error' && (
+        <p role="alert" className="text-sm text-red-400">
+          Couldn't load Last time and Heaviest ever.{' '}
+          <button type="button" onClick={history.retry} className="font-semibold underline">
+            Retry
+          </button>
+        </p>
+      )}
       {workout.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
@@ -45,6 +66,7 @@ export function WorkoutScreen({
             <WorkoutExerciseCard
               key={item.id}
               item={item}
+              history={historyLines(item.exerciseId)}
               onLogSet={(input) => session.logSet(item.id, input)}
               isFirst={index === 0}
               isLast={index === workout.exercises.length - 1}

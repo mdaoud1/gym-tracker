@@ -428,6 +428,39 @@ describe('WorkoutRepository', () => {
     ])
   })
 
+  it("exerciseHistory returns each exercise's sets with their workout context, archived included; B sees none of A's", async () => {
+    const bench = await createCustomExercise('Contract test: bench')
+    const fly = await createCustomExercise('Contract test: fly (archived)', true)
+    const untouched = await createCustomExercise('Contract test: untouched')
+    const startedAt = '2026-03-01T17:00:00+00:00'
+    const endedAt = '2026-03-01T18:00:00+00:00'
+    const workoutId = await insertWorkout(a, { startedAt, endedAt })
+    const items = await a.client
+      .from('workout_exercises')
+      .insert([
+        { workout_id: workoutId, exercise_id: fly, position: 0 },
+        { workout_id: workoutId, exercise_id: bench, position: 1 },
+      ])
+      .select('id, exercise_id')
+    if (items.error) throw new Error(items.error.message)
+    const benchItem = items.data.find((row) => row.exercise_id === bench)?.id ?? ''
+    const flyItem = items.data.find((row) => row.exercise_id === fly)?.id ?? ''
+    const [benchSet] = await insertSets(benchItem, 1)
+    const [flySet] = await insertSets(flyItem, 1)
+
+    const history = await aRepo.exerciseHistory([bench, fly, untouched])
+
+    const context = { workoutId, workoutStartedAt: startedAt, workoutEndedAt: endedAt }
+    const set = { setNumber: 1, weightLb: 100, reps: 5, rpe: null, isWarmup: false, completedAt: '2026-05-01T17:00:00+00:00' }
+    expect(history).toEqual({
+      [bench]: [{ id: benchSet, ...context, workoutExerciseId: benchItem, workoutExercisePosition: 1, ...set }],
+      [fly]: [{ id: flySet, ...context, workoutExerciseId: flyItem, workoutExercisePosition: 0, ...set }],
+      [untouched]: [],
+    })
+    expect(await bRepo.exerciseHistory([bench, fly])).toEqual({ [bench]: [], [fly]: [] })
+    expect(await aRepo.exerciseHistory([])).toEqual({})
+  })
+
   it("saveTimer stores phase, phase start and totals; B can't save A's timer; a finished workout's timer is refused", async () => {
     const started = await start(aRepo, null, '2026-05-01T17:00:00+00:00')
     if (!started.ok) throw new Error(`start failed: ${started.error}`)

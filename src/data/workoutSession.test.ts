@@ -76,6 +76,7 @@ function fakeRepository() {
     listFinished: unused,
     getInProgress: unused,
     get: unused,
+    exerciseHistory: unused,
     start: unused,
     discard: unused,
     logSet: (set) => new Promise((resolve) => calls.push({ kind: 'logSet', set, settle: resolve })),

@@ -2,12 +2,63 @@ import { useState } from 'react'
 import type { LogSetResult, WorkoutExercise } from '../data/index.ts'
 import {
   prefillSet,
+  type LastTime,
+  type SetSummary,
   stepWeight,
   type SetInputFailure,
   type SetInputField,
   type SetInputFailureReason,
 } from '../domain/index.ts'
 import { iconButton } from './splitShared.tsx'
+
+/** The Last time and Heaviest ever lines of an exercise. */
+export type ExerciseHistoryLines = { lastTime: LastTime | null; heaviestEver: SetSummary | null }
+
+/** A short local date, e.g. "Mar 1" (with the year when it isn't this year). */
+function shortDate(iso: string): string {
+  const date = new Date(iso)
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
+}
+
+/** "Last time" and "Heaviest ever"; "First time" when there's no history. Nothing while loading (null). */
+function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {
+  if (lines === null) return null
+  const { lastTime, heaviestEver } = lines
+  return (
+    <div className="flex flex-col gap-0.5 text-sm text-zinc-400 tabular-nums">
+      <p>
+        <span className="font-semibold text-zinc-300">Last time</span>{' '}
+        {lastTime === null ? (
+          'First time'
+        ) : (
+          <>
+            {shortDate(lastTime.workoutStartedAt)}:{' '}
+            {lastTime.sets.map((set, index) => (
+              <span key={set.id} className={set.isWarmup ? 'text-zinc-600' : 'text-zinc-200'}>
+                {index > 0 && <span className="text-zinc-600">, </span>}
+                {set.weightLb} × {set.reps}
+              </span>
+            ))}
+          </>
+        )}
+      </p>
+      <p>
+        <span className="font-semibold text-zinc-300">Heaviest ever</span>{' '}
+        {heaviestEver === null ? (
+          'First time'
+        ) : (
+          <>
+            <span className="text-zinc-200">
+              {heaviestEver.weightLb} lb × {heaviestEver.reps}
+            </span>{' '}
+            · {shortDate(heaviestEver.completedAt)}
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
 
 /** The entry row's fields as typed. */
 type Draft = { weight: string; reps: string; rpe: string; isWarmup: boolean }
@@ -39,6 +90,7 @@ function toNumber(text: string): number {
 /** One exercise of the open workout: header, target hint, logged sets and the set entry row. */
 export function WorkoutExerciseCard({
   item,
+  history = null,
   onLogSet,
   isFirst,
   isLast,
@@ -46,6 +98,8 @@ export function WorkoutExerciseCard({
   onRemove,
 }: {
   item: WorkoutExercise
+  /** Last time and Heaviest ever; null while loading. */
+  history?: ExerciseHistoryLines | null
   onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
   isFirst: boolean
   isLast: boolean
@@ -60,7 +114,7 @@ export function WorkoutExerciseCard({
 
   const prefill = prefillSet({
     currentSets: item.sets,
-    lastTime: null,
+    lastTime: history?.lastTime ?? null,
     targetReps: item.targetReps,
   })
   const shown: Draft = draft ?? {
@@ -167,6 +221,7 @@ export function WorkoutExerciseCard({
           </div>
         </div>
       )}
+      <HistoryLines lines={history} />
       {item.targetSets !== null && item.targetReps !== null && (
         <p className="text-sm text-zinc-400 tabular-nums">
           Target {item.targetSets} × {item.targetReps} · {workingSets} / {item.targetSets} sets
