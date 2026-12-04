@@ -79,8 +79,12 @@ function NextSplitDay({ split, day, library }: { split: Split; day: SplitDay; li
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <p className="text-sm text-zinc-400">{split.name}</p>
-        <h2 className="text-xl font-semibold">{day.name}</h2>
+        <h1 className="text-2xl font-bold">Today</h1>
+        <p className="text-sm text-zinc-400">
+          {/* The list's days come ordered by position, so the index is the day's place in the rotation. */}
+          {split.name} · Day {split.days.findIndex((d) => d.id === day.id) + 1} of {split.days.length}
+        </p>
+        <h2 className="mt-2 text-xl font-semibold">{day.name}</h2>
       </div>
       {day.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises on this split day yet. Add them in Splits.</p>
