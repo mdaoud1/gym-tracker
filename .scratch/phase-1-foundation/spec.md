@@ -87,6 +87,9 @@ All ids UUID, all timestamps `timestamptz`, all weights `numeric(6,2)` in pounds
 - `body_weights`: user_id, measured_on date, weight_lb (> 0). Unique (user_id, measured_on); the data layer replaces a same-date entry with an upsert on that key.
 - Exercise rows are never hard-deleted by clients once referenced: the restrict foreign keys enforce this, and "delete" in the app sets archived_at.
 
+**API grants**
+- The project does not auto-grant new tables to the Data API. Every migration explicitly grants table privileges to the `authenticated` role only (never `anon`) and enables RLS on each table it creates. The contract tests confirm a signed-out client can read nothing.
+
 **Row Level Security (enabled on every table)**
 - `profiles`: a user can read and update only their own row.
 - `exercises`: anyone signed in can read built-ins (owner_id null) and their own customs; insert, update and delete only rows they own; built-ins are never writable by clients.
