@@ -84,6 +84,12 @@ export type WorkoutRepository = {
    * Retry-safe: a set that no longer exists (or isn't the user's) succeeds without changing anything.
    */
   deleteSet(setId: string): Promise<WorkoutWriteResult>
+  /**
+   * Saves the timer state (phase, phase start, closed-phase totals) on an in-progress workout. Idempotent.
+   * `invalid-input` for an unparseable phase start or negative/fractional totals; `not-found` when the
+   * workout is missing, finished or not the user's.
+   */
+  saveTimer(workoutId: string, timer: TimerState): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
 }

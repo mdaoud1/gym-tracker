@@ -12,7 +12,7 @@ export { progressSeries, topSet } from './progress.ts'
 export type { ActiveSplitRef, FinishedWorkoutRef, SplitDayRef, TodayPlan } from './types.ts'
 export { nextSplitDay, todayPlan } from './rotation.ts'
 export type { TimerPhase, TimerState, TimerTotals } from './types.ts'
-export { currentPhaseElapsed, finishTimer, runningTotals, startTimer, toggleTimer } from './timer.ts'
+export { currentPhaseElapsed, finishTimer, formatDuration, runningTotals, startTimer, toggleTimer } from './timer.ts'
 export type {
   LoggedSetInput,
   SetInput,

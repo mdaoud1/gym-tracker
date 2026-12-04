@@ -18,6 +18,7 @@
 //
 // Current limits: a failed write is dropped (no retry, no rollback). Nothing is persisted locally.
 import { nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
@@ -42,7 +43,7 @@ export type WorkoutSessionDeps = {
 }
 
 /** The item a queued write saves. Later tickets add exercises, the timer and notes. */
-export type WriteTarget = { kind: 'set'; id: string }
+export type WriteTarget = { kind: 'set'; id: string } | { kind: 'timer' }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -66,6 +67,8 @@ export type WorkoutSession = {
   editSet(setId: string, input: SetInput): EditSetResult
   /** Deletes a logged set; the exercise's remaining sets are renumbered 1..n (as `delete_set` does). */
   deleteSet(setId: string): void
+  /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
+  toggleTimer(): void
 }
 
 type QueuedWrite = {
@@ -174,6 +177,13 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         sets: renumberSets(current.sets.filter((set) => set.id !== setId)),
       }))
       enqueue({ kind: 'set', id: setId }, () => deps.repository.deleteSet(setId))
+    },
+
+    toggleTimer() {
+      const { id } = state.workout
+      const timer = toggleTimer(state.workout.timer, deps.now().toISOString())
+      setWorkout({ ...state.workout, timer })
+      enqueue({ kind: 'timer' }, () => deps.repository.saveTimer(id, timer))
     },
   }
 }
