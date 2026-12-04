@@ -67,6 +67,48 @@ export type Database = {
         }
         Relationships: []
       }
+      sets: {
+        Row: {
+          completed_at: string
+          id: string
+          is_warmup: boolean
+          reps: number
+          rpe: number | null
+          set_number: number
+          weight_lb: number
+          workout_exercise_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at: string
+          id?: string
+          is_warmup?: boolean
+          reps: number
+          rpe?: number | null
+          set_number: number
+          weight_lb: number
+          workout_exercise_id: string
+        }
+        Update: {
+          completed_at?: string
+          id?: string
+          is_warmup?: boolean
+          reps?: number
+          rpe?: number | null
+          set_number?: number
+          weight_lb?: number
+          workout_exercise_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sets_workout_exercise_id_fkey"
+            columns: ["workout_exercise_id"]
+            isOneToOne: false
+            referencedRelation: "workout_exercises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       split_day_exercises: {
         Row: {
           exercise_id: string
@@ -161,6 +203,91 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      workout_exercises: {
+        Row: {
+          exercise_id: string
+          id: string
+          position: number
+          workout_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          exercise_id: string
+          id?: string
+          position: number
+          workout_id: string
+        }
+        Update: {
+          exercise_id?: string
+          id?: string
+          position?: number
+          workout_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_exercises_exercise_id_fkey"
+            columns: ["exercise_id"]
+            isOneToOne: false
+            referencedRelation: "exercises"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workout_exercises_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workouts: {
+        Row: {
+          active_seconds: number
+          ended_at: string | null
+          id: string
+          notes: string | null
+          phase_started_at: string
+          rest_seconds: number
+          split_day_id: string | null
+          started_at: string
+          timer_phase: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active_seconds?: number
+          ended_at?: string | null
+          id?: string
+          notes?: string | null
+          phase_started_at?: string
+          rest_seconds?: number
+          split_day_id?: string | null
+          started_at?: string
+          timer_phase?: string
+          user_id: string
+        }
+        Update: {
+          active_seconds?: number
+          ended_at?: string | null
+          id?: string
+          notes?: string | null
+          phase_started_at?: string
+          rest_seconds?: number
+          split_day_id?: string | null
+          started_at?: string
+          timer_phase?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workouts_split_day_id_fkey"
+            columns: ["split_day_id"]
+            isOneToOne: false
+            referencedRelation: "split_days"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
