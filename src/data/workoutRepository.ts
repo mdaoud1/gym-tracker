@@ -1,4 +1,4 @@
-import type { FinishedWorkoutRef, HistorySet, TimerState, TimerTotals } from '../domain/index.ts'
+import type { FinishedWorkoutRef, HistorySet, SetInput, TimerState, TimerTotals } from '../domain/index.ts'
 
 /** One logged set in a workout. Weights are pounds. */
 export type WorkoutSet = {
@@ -80,6 +80,16 @@ export type WorkoutRepository = {
    * refuses (see `validateSetInput`); `not-found` when the workout exercise isn't the user's.
    */
   logSet(set: NewWorkoutSet): Promise<WorkoutWriteResult>
+  /**
+   * Changes a set's weight, reps, RPE and warm-up flag. Never changes its set number or `completedAt`.
+   * `invalid-input` for values the database refuses; `not-found` when the set is missing or not the user's.
+   */
+  updateSet(setId: string, input: SetInput): Promise<WorkoutWriteResult>
+  /**
+   * Deletes a set and renumbers the rest of its workout exercise's sets 1..n in order (`delete_set`).
+   * Retry-safe: a set that no longer exists (or isn't the user's) succeeds without changing anything.
+   */
+  deleteSet(setId: string): Promise<WorkoutWriteResult>
   /**
    * Adds an exercise at the end of the workout (one past the highest position) under its client-generated
    * id, with no targets. Retry-safe: an existing workout exercise with that id counts as success.

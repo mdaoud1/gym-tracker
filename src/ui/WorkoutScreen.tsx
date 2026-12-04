@@ -91,6 +91,8 @@ export function WorkoutScreen({
               item={item}
               history={historyLines(item.exerciseId)}
               onLogSet={(input) => session.logSet(item.id, input)}
+              onEditSet={(setId, input) => session.editSet(setId, input)}
+              onDeleteSet={(setId) => session.deleteSet(setId)}
               isNotSaved={(target) => isNotSaved(state, target)}
               onRetryNow={session.retryNow}
               isFirst={index === 0}

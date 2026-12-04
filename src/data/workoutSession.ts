@@ -4,7 +4,7 @@
 // - `getState()` returns an immutable snapshot (`WorkoutSessionState`); a new object after every change,
 //   so it plugs straight into React's `useSyncExternalStore`. `subscribe(listener)` is called after each
 //   change and returns an unsubscribe function.
-// - Operations (`logSet`, …) validate, apply the change to the snapshot at once (optimistic), then enqueue
+// - Operations (`logSet`, `editSet`, `deleteSet`, …) validate, apply the change to the snapshot at once (optimistic), then enqueue
 //   the matching repository write. They never wait for the network.
 // - Writes run through one serial queue per session, one at a time in the order made, so a later write
 //   (e.g. deleting a set) never overtakes an earlier one it depends on (inserting it). Every write carries
@@ -29,7 +29,7 @@
 //   instead of retried in the background), using one `now` for the end time and the totals.
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
-import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import { moveItem, nextPosition } from '../domain/index.ts'
 import { finishTimer, toggleTimer } from '../domain/index.ts'
 import type {
@@ -84,6 +84,8 @@ export type WorkoutSessionState = {
 
 /** `ok: false` lists the invalid fields; nothing was changed or queued. */
 export type LogSetResult = { ok: true; setId: string } | { ok: false; failures: SetInputFailure[] }
+/** `ok: false` lists the invalid fields; nothing was changed or queued. */
+export type EditSetResult = { ok: true } | { ok: false; failures: SetInputFailure[] }
 
 /**
  * `unsaved`: writes (or the finish itself) keep failing, e.g. no signal; `rejected`: the server refused
@@ -97,6 +99,10 @@ export type WorkoutSession = {
   subscribe(listener: () => void): () => void
   /** Logs a set on a workout exercise of this workout: numbered after its sets, completed now. */
   logSet(workoutExerciseId: string, input: SetInput): LogSetResult
+  /** Changes a logged set's weight, reps, RPE and warm-up flag; its set number and logged time stay. */
+  editSet(setId: string, input: SetInput): EditSetResult
+  /** Deletes a logged set; the exercise's remaining sets are renumbered 1..n (as `delete_set` does). */
+  deleteSet(setId: string): void
   /**
    * Retries the failing write now (the "not saved" tap) and restarts its backoff at 1 s. Does nothing
    * while a write is in flight or nothing is failing.
@@ -196,6 +202,24 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
   function updateExercise(workoutExerciseId: string, change: (item: WorkoutExercise) => WorkoutExercise) {
     const exercises = state.workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item))
     setWorkout({ ...state.workout, exercises })
+  }
+
+  /** `workout` with one workout exercise changed (unchanged when it's no longer there). */
+  function withExercise(
+    workout: Workout,
+    workoutExerciseId: string,
+    change: (item: WorkoutExercise) => WorkoutExercise,
+  ): Workout {
+    return {
+      ...workout,
+      exercises: workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item)),
+    }
+  }
+
+  function exerciseHoldingSet(setId: string): WorkoutExercise {
+    const item = state.workout.exercises.find((candidate) => candidate.sets.some((set) => set.id === setId))
+    if (!item) throw new Error(`No set ${setId} in this workout`)
+    return item
   }
 
   /** Queues a write. `rollback` undoes its optimistic change if the server rejects it (default: none). */
@@ -340,6 +364,52 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         }),
       )
       return { ok: true, setId: set.id }
+    },
+
+    editSet(setId, input) {
+      const validation = validateSetInput(input)
+      if (!validation.ok) return validation
+      const item = exerciseHoldingSet(setId)
+
+      const previous = item.sets.find((set) => set.id === setId) as WorkoutSet
+      const restore = { weightLb: previous.weightLb, reps: previous.reps, rpe: previous.rpe, isWarmup: previous.isWarmup }
+      const change = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
+      updateExercise(item.id, (current) => ({
+        ...current,
+        sets: current.sets.map((set) => (set.id === setId ? { ...set, ...change } : set)),
+      }))
+      enqueue(
+        { kind: 'set', id: setId },
+        () => deps.repository.updateSet(setId, change),
+        // Restores the values this edit replaced; other changes stay.
+        (workout) =>
+          withExercise(workout, item.id, (current) => ({
+            ...current,
+            sets: current.sets.map((set) => (set.id === setId ? { ...set, ...restore } : set)),
+          })),
+      )
+      return { ok: true }
+    },
+
+    deleteSet(setId) {
+      const item = exerciseHoldingSet(setId)
+      const index = item.sets.findIndex((set) => set.id === setId)
+      const deleted = item.sets[index] as WorkoutSet
+      updateExercise(item.id, (current) => ({
+        ...current,
+        sets: renumberSets(current.sets.filter((set) => set.id !== setId)),
+      }))
+      enqueue(
+        { kind: 'set', id: setId },
+        () => deps.repository.deleteSet(setId),
+        // Puts the set back where it was and renumbers 1..n, as before the delete.
+        (workout) =>
+          withExercise(workout, item.id, (current) =>
+            current.sets.some((set) => set.id === setId)
+              ? current
+              : { ...current, sets: renumberSets([...current.sets.slice(0, index), deleted, ...current.sets.slice(index)]) },
+          ),
+      )
     },
 
     addExercise(exercise) {

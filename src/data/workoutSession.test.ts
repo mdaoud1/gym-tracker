@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkoutSession, isNotSaved, type WorkoutSessionDeps } from './workoutSession.ts'
 import type { NewWorkoutSet, Workout, WorkoutRepository, WorkoutWriteResult } from './workoutRepository.ts'
+import type { SetInput } from '../domain/index.ts'
 import type { TimerState, TimerTotals } from '../domain/index.ts'
 
 const NOW = '2026-05-01T17:10:00.000Z'
@@ -59,6 +60,13 @@ function fakeRepository() {
     set: NewWorkoutSet
     settle: (result: WorkoutWriteResult) => void
   }[] = []
+  // Edits and deletes of logged sets.
+  const setCalls: {
+    kind: 'updateSet' | 'deleteSet'
+    setId: string
+    input?: SetInput
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
   // Exercise writes (add, remove, reorder), in the order the session made them.
   const exerciseCalls: {
     call: ExerciseWriteCall
@@ -91,6 +99,9 @@ function fakeRepository() {
     start: unused,
     discard: unused,
     logSet: (set) => new Promise((resolve) => calls.push({ kind: 'logSet', set, settle: resolve })),
+    updateSet: (setId, input) =>
+      new Promise((resolve) => setCalls.push({ kind: 'updateSet', setId, input, settle: resolve })),
+    deleteSet: (setId) => new Promise((resolve) => setCalls.push({ kind: 'deleteSet', setId, settle: resolve })),
     addExercise: (workoutId, exerciseId, id) => exerciseWrite({ kind: 'addExercise', workoutId, exerciseId, id }),
     removeExercise: (workoutExerciseId) => exerciseWrite({ kind: 'removeExercise', workoutExerciseId }),
     reorderExercises: (workoutId, ids) => exerciseWrite({ kind: 'reorderExercises', workoutId, ids }),
@@ -99,7 +110,7 @@ function fakeRepository() {
       new Promise((resolve) => finishes.push({ workoutId, endedAt, totals, settle: resolve })),
     saveNotes: (workoutId, notes) => new Promise((resolve) => noteSaves.push({ workoutId, notes, settle: resolve })),
   }
-  return { repository, calls, exerciseCalls, timerSaves, finishes, noteSaves }
+  return { repository, calls, setCalls, exerciseCalls, timerSaves, finishes, noteSaves }
 }
 
 function setup(initial: Workout = workout()) {
@@ -118,6 +129,7 @@ function setup(initial: Workout = workout()) {
   return {
     session,
     calls: fake.calls,
+    setCalls: fake.setCalls,
     exerciseCalls: fake.exerciseCalls,
     timerSaves: fake.timerSaves,
     finishes: fake.finishes,
@@ -315,6 +327,154 @@ describe('Workout session: logging sets', () => {
     calls[1]?.settle({ ok: true })
     await flush()
     expect(session.getState().pendingWrites).toBe(0)
+  })
+})
+
+describe('Workout session: editing and deleting sets', () => {
+  const LOGGED_AT = '2026-05-01T17:02:00.000Z'
+
+  function withSets(): Workout {
+    const base = workout()
+    const [bench, fly] = base.exercises
+    if (!bench || !fly) throw new Error('fixture')
+    return {
+      ...base,
+      exercises: [
+        {
+          ...bench,
+          sets: [1, 2, 3].map((n) => ({
+            id: `s${n}`,
+            setNumber: n,
+            weightLb: 100 + n * 10,
+            reps: 5,
+            rpe: null,
+            isWarmup: false,
+            completedAt: LOGGED_AT,
+          })),
+        },
+        fly,
+      ],
+    }
+  }
+
+  it('shows an edit at once, keeps the set number and logged time, and saves it', async () => {
+    const { session, setCalls } = setup(withSets())
+
+    const result = session.editSet('s2', { weightLb: 125, reps: 3, rpe: 9, isWarmup: true })
+    await flush()
+
+    expect(result).toEqual({ ok: true })
+    expect(session.getState().workout.exercises[0]?.sets[1]).toEqual({
+      id: 's2',
+      setNumber: 2,
+      weightLb: 125,
+      reps: 3,
+      rpe: 9,
+      isWarmup: true,
+      completedAt: LOGGED_AT,
+    })
+    expect(setCalls.map(({ kind, setId, input }) => ({ kind, setId, input }))).toEqual([
+      { kind: 'updateSet', setId: 's2', input: { weightLb: 125, reps: 3, rpe: 9, isWarmup: true } },
+    ])
+  })
+
+  it('refuses an invalid edit with the same validation as logging, changing and saving nothing', async () => {
+    const { session, setCalls } = setup(withSets())
+    const before = session.getState().workout
+
+    const result = session.editSet('s1', { weightLb: -5, reps: 0, rpe: null, isWarmup: false })
+    await flush()
+
+    expect(result).toEqual({
+      ok: false,
+      failures: [
+        { field: 'weight', reason: 'outOfRange' },
+        { field: 'reps', reason: 'outOfRange' },
+      ],
+    })
+    expect(session.getState().workout).toBe(before)
+    expect(setCalls).toEqual([])
+  })
+
+  it('removes a deleted set at once, renumbers the rest 1..n, and saves the delete', async () => {
+    const { session, setCalls } = setup(withSets())
+
+    session.deleteSet('s1')
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets.map((set) => [set.id, set.setNumber, set.weightLb])).toEqual([
+      ['s2', 1, 120],
+      ['s3', 2, 130],
+    ])
+    expect(setCalls.map(({ kind, setId }) => [kind, setId])).toEqual([['deleteSet', 's1']])
+  })
+
+  it('numbers a set logged after a delete right after the renumbered sets', () => {
+    const { session } = setup(withSets())
+
+    session.deleteSet('s2')
+    session.logSet('we-bench', { weightLb: 140, reps: 5, rpe: null, isWarmup: false })
+
+    expect(session.getState().workout.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([
+      ['s1', 1],
+      ['s3', 2],
+      ['id-1', 3],
+    ])
+  })
+
+  it('saves an edit and a delete of a just-logged set only after its insert has been saved', async () => {
+    const { session, calls, setCalls } = setup()
+    const logged = session.logSet('we-bench', { weightLb: 135, reps: 5, rpe: null, isWarmup: false })
+    if (!logged.ok) throw new Error('log failed')
+
+    session.editSet(logged.setId, { weightLb: 145, reps: 5, rpe: null, isWarmup: false })
+    session.deleteSet(logged.setId)
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual([])
+    expect(calls.map((call) => call.set.id)).toEqual([logged.setId])
+    expect(setCalls).toEqual([])
+
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(setCalls.map(({ kind, setId }) => [kind, setId])).toEqual([['updateSet', logged.setId]])
+
+    setCalls[0]?.settle({ ok: true })
+    await flush()
+    expect(setCalls.map(({ kind, setId }) => [kind, setId])).toEqual([
+      ['updateSet', logged.setId],
+      ['deleteSet', logged.setId],
+    ])
+
+    setCalls[1]?.settle({ ok: true })
+    await flush()
+    expect(session.getState().pendingWrites).toBe(0)
+  })
+
+  it('restores the previous values of an edit the server rejects', async () => {
+    const { session, setCalls } = setup(withSets())
+    const before = session.getState().workout.exercises[0]?.sets
+
+    session.editSet('s2', { weightLb: 125, reps: 3, rpe: 9, isWarmup: true })
+    await flush()
+    setCalls[0]?.settle({ ok: false, error: 'not-found' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual(before)
+    expect(session.getState().rejection).toEqual({ target: { kind: 'set', id: 's2' }, error: 'not-found' })
+  })
+
+  it('puts back a deleted set with the old numbering when the server rejects the delete', async () => {
+    const { session, setCalls } = setup(withSets())
+    const before = session.getState().workout.exercises[0]?.sets
+
+    session.deleteSet('s2')
+    await flush()
+    setCalls[0]?.settle({ ok: false, error: 'invalid-input' })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual(before)
+    expect(session.getState().rejection).toEqual({ target: { kind: 'set', id: 's2' }, error: 'invalid-input' })
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextSetNumber } from './index.ts'
+import { nextSetNumber, renumberSets } from './index.ts'
 
 describe('Next set number', () => {
   it('is 1 when the exercise has no sets yet', () => {
@@ -12,5 +12,25 @@ describe('Next set number', () => {
 
   it('follows the highest set number whatever the order', () => {
     expect(nextSetNumber([{ setNumber: 2 }, { setNumber: 5 }, { setNumber: 1 }])).toBe(6)
+  })
+})
+
+describe('Renumber sets', () => {
+  it('numbers the sets 1..n in their current order, keeping their other fields', () => {
+    expect(
+      renumberSets([
+        { id: 'a', setNumber: 1, reps: 5 },
+        { id: 'c', setNumber: 3, reps: 3 },
+        { id: 'd', setNumber: 4, reps: 1 },
+      ]),
+    ).toEqual([
+      { id: 'a', setNumber: 1, reps: 5 },
+      { id: 'c', setNumber: 2, reps: 3 },
+      { id: 'd', setNumber: 3, reps: 1 },
+    ])
+  })
+
+  it('is empty for no sets', () => {
+    expect(renumberSets([])).toEqual([])
   })
 })
