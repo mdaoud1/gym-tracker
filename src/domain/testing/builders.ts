@@ -61,6 +61,19 @@ export function workout(fields: WorkoutFields) {
   }
 }
 
+/**
+ * History sets in the order given: each completes one minute after the previous one, so
+ * "earlier" follows array order. Each entry overrides the history-set defaults. Returns a
+ * tuple of the same length, so `sets[1]` is typed as a set.
+ */
+export function setsInOrder<const T extends readonly Partial<HistorySet>[]>(
+  ...specs: T
+): { -readonly [K in keyof T]: HistorySet } {
+  return specs.map((spec, index) =>
+    historySet({ completedAt: addMinutes(DEFAULT_STARTED_AT, index + 1), ...spec }),
+  ) as { -readonly [K in keyof T]: HistorySet }
+}
+
 function addMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString()
 }

@@ -30,6 +30,20 @@ export type LastTime = {
   sets: HistorySet[]
 }
 
+/** A kind of PR, listed here in badge priority order: 1RM > heaviest > most reps. */
+export type PrType = 'oneRepMax' | 'heaviest' | 'mostReps'
+
+/** The PRs of one set, recomputed from the exercise's full history. */
+export type SetPrs = {
+  set: HistorySet
+  /** Every PR type this set set when it was logged, in badge priority order. */
+  achieved: PrType[]
+  /** The PR types it still holds (beaten ones dropped; compound 1RMs kept), in badge priority order. */
+  held: PrType[]
+  /** The single badge to show: the highest-priority held type, or null. */
+  badge: PrType | null
+}
+
 /** The heaviest working set ever logged for an exercise. */
 export type HeaviestEver = {
   weightLb: number
