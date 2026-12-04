@@ -1,6 +1,7 @@
 // Test-data builders shared by all domain tests. Each fills in defaults so a test states
 // only what matters. Imports types from the public entry point only.
 import type {
+  CustomExerciseInput,
   FinishedWorkoutRef,
   HistorySet,
   SearchableExercise,
@@ -99,6 +100,18 @@ export function setInput(overrides: Partial<SetInput> = {}): SetInput {
 /** An exercise for search. Default: active, primary muscle chest; id derived from the name. */
 export function exercise(name: string, overrides: Partial<SearchableExercise> = {}): SearchableExercise {
   return { id: `ex-${name}`, name, primaryMuscles: ['chest'], archivedAt: null, ...overrides }
+}
+
+/** Custom exercise input. Default: 'Hack Squat', quadriceps, machine, compound, no instructions. */
+export function customExerciseInput(overrides: Partial<CustomExerciseInput> = {}): CustomExerciseInput {
+  return {
+    name: 'Hack Squat',
+    primaryMuscles: ['quadriceps'],
+    equipment: 'machine',
+    isCompound: true,
+    instructions: null,
+    ...overrides,
+  }
 }
 
 function addMinutes(iso: string, minutes: number): string {

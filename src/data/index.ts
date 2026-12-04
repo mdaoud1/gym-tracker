@@ -19,7 +19,7 @@ export type {
   SaveBodyWeightError,
   SaveBodyWeightResult,
 } from './bodyWeightRepository.ts'
-export type { Exercise, ExerciseRepository } from './exerciseRepository.ts'
+export type { Exercise, ExerciseRepository, ExerciseWriteError, ExerciseWriteResult } from './exerciseRepository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY

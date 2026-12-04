@@ -29,3 +29,11 @@ export type { Equipment, Muscle } from './exerciseVocabulary.ts'
 export { EQUIPMENT, MUSCLES } from './exerciseVocabulary.ts'
 export type { SearchableExercise } from './types.ts'
 export { searchExercises } from './exerciseSearch.ts'
+export type {
+  CustomExerciseFailure,
+  CustomExerciseFailureReason,
+  CustomExerciseField,
+  CustomExerciseInput,
+  CustomExerciseValidation,
+} from './types.ts'
+export { validateCustomExerciseInput } from './customExercise.ts'

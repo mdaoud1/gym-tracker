@@ -1,15 +1,36 @@
 import { useMemo, useState } from 'react'
 import type { Exercise } from '../data/index.ts'
 import { MUSCLES, searchExercises, type Muscle } from '../domain/index.ts'
+import { MineMarker } from './ExerciseDetailScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
-export function ExercisesScreen({ library, onOpen }: { library: ExerciseLibrary; onOpen: (exerciseId: string) => void }) {
+export function ExercisesScreen({
+  library,
+  onOpen,
+  onNew,
+}: {
+  library: ExerciseLibrary
+  onOpen: (exerciseId: string) => void
+  /** Opens the new custom exercise form, with a name to start from. */
+  onNew: (name: string) => void
+}) {
   // Held here (this screen stays mounted while hidden), so the search survives switching tabs.
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState<Muscle | null>(null)
   return (
     <div className="flex flex-col">
-      <h1 className="p-4 pb-2 text-2xl font-bold">Exercises</h1>
+      <div className="flex items-center justify-between gap-2 p-4 pb-2">
+        <h1 className="text-2xl font-bold">Exercises</h1>
+        {library.status === 'ready' && (
+          <button
+            type="button"
+            onClick={() => onNew('')}
+            className="min-h-11 rounded-lg bg-zinc-800 px-4 font-semibold text-emerald-400"
+          >
+            + New exercise
+          </button>
+        )}
+      </div>
       <SearchControls query={query} onQueryChange={setQuery} muscle={muscle} onMuscleChange={setMuscle} />
       {library.status === 'loading' && <p className="p-4 text-zinc-400">Loading exercises…</p>}
       {library.status === 'error' && (
@@ -28,6 +49,7 @@ export function ExercisesScreen({ library, onOpen }: { library: ExerciseLibrary;
           onOpen={onOpen}
           query={query}
           muscle={muscle}
+          onNew={() => onNew(query.trim())}
           onClear={() => {
             setQuery('')
             setMuscle(null)
@@ -91,9 +113,10 @@ function ExerciseList(props: {
   query: string
   muscle: Muscle | null
   onClear: () => void
+  onNew: () => void
   onOpen: (exerciseId: string) => void
 }) {
-  const { exercises, query, muscle, onClear, onOpen } = props
+  const { exercises, query, muscle, onClear, onNew, onOpen } = props
   const results = useMemo(() => searchExercises(exercises, query, muscle), [exercises, query, muscle])
   if (results.length === 0) {
     if (query.trim() === '' && muscle === null) return <p className="p-4 text-zinc-400">No exercises yet.</p>
@@ -102,11 +125,20 @@ function ExerciseList(props: {
         <p className="text-zinc-400">
           No exercises match
           {query.trim() !== '' && <> “{query.trim()}”</>}
-          {muscle !== null && <> in {muscle}</>}. Try another word or muscle.
+          {muscle !== null && <> in {muscle}</>}. Try another word or muscle, or add it as your own.
         </p>
-        <button type="button" onClick={onClear} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
-          Clear search
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={onClear} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
+            Clear search
+          </button>
+          <button
+            type="button"
+            onClick={onNew}
+            className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold text-emerald-400"
+          >
+            + New exercise
+          </button>
+        </div>
       </div>
     )
   }
@@ -133,7 +165,10 @@ function ExerciseList(props: {
               <div className="size-14 shrink-0 rounded-md bg-zinc-800" aria-hidden="true" />
             )}
             <div className="min-w-0">
-              <p className="truncate font-medium">{exercise.name}</p>
+              <div className="flex min-w-0 items-center gap-2">
+                <p className="truncate font-medium">{exercise.name}</p>
+                {!exercise.isBuiltIn && <MineMarker />}
+              </div>
               <p className="truncate text-sm text-zinc-400 capitalize">{exercise.primaryMuscles.join(', ')}</p>
             </div>
           </button>

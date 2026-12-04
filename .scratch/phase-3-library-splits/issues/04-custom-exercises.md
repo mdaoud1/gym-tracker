@@ -6,12 +6,12 @@
 
 **Status:** ready-for-agent
 
-- [ ] Domain custom exercise input validation: trimmed name not empty, at least one primary muscle, muscles and equipment from the vocabularies; field-level failures in the style of phase 2's set input validation. Vitest tests through the entry point.
-- [ ] `ExerciseRepository.createCustom`, `updateCustom`, `archive` with `{ ok, ... } | { ok: false, error }` results (`invalid-input`, `not-found` for missing/not mine/built-in, `not-signed-in`, `unknown`).
-- [ ] Contract tests (users A and B): create/update/archive own custom; archived still returned by `list()`; B can't read, update or archive A's custom; updating or archiving a built-in fails with `not-found`.
-- [ ] "New exercise" button opens a form picking muscles and equipment from the vocabularies, with inline validation errors.
-- [ ] Custom detail screen has Edit and Delete; built-in detail has neither.
-- [ ] Delete asks for confirmation, then archives; the exercise disappears from search.
-- [ ] Customs show a "mine" marker in the list; the in-memory library updates after each change without a full reload.
-- [ ] Save failures show an inline error and keep the form's values.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
+- [x] Domain custom exercise input validation: trimmed name not empty, at least one primary muscle, muscles and equipment from the vocabularies; field-level failures in the style of phase 2's set input validation. Vitest tests through the entry point.
+- [x] `ExerciseRepository.createCustom`, `updateCustom`, `archive` with `{ ok, ... } | { ok: false, error }` results (`invalid-input`, `not-found` for missing/not mine/built-in, `not-signed-in`, `unknown`).
+- [x] Contract tests (users A and B): create/update/archive own custom; archived still returned by `list()`; B can't read, update or archive A's custom; updating or archiving a built-in fails with `not-found`.
+- [x] "New exercise" button opens a form picking muscles and equipment from the vocabularies, with inline validation errors.
+- [x] Custom detail screen has Edit and Delete; built-in detail has neither.
+- [x] Delete asks for confirmation, then archives; the exercise disappears from search.
+- [x] Customs show a "mine" marker in the list; the in-memory library updates after each change without a full reload.
+- [x] Save failures show an inline error and keep the form's values.
+- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari. (tsc and vitest pass; iPhone check still to do by hand.)

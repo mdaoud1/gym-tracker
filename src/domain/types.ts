@@ -153,6 +153,36 @@ export type SetPrefillSource = {
   targetReps: number | null
 }
 
+/** What the user enters for a custom exercise, on create or edit. */
+export type CustomExerciseInput = {
+  name: string
+  /** Values from `MUSCLES`; at least one. */
+  primaryMuscles: readonly string[]
+  /** A value from `EQUIPMENT`, or null for none. */
+  equipment: string | null
+  isCompound: boolean
+  /** Free text, one step per line; null for none. */
+  instructions: string | null
+}
+
+export type CustomExerciseField = 'name' | 'primaryMuscles' | 'equipment'
+
+/** Why a field was rejected: left empty, or holding a value outside its vocabulary. */
+export type CustomExerciseFailureReason = 'empty' | 'notInVocabulary'
+
+export type CustomExerciseFailure = {
+  field: CustomExerciseField
+  reason: CustomExerciseFailureReason
+}
+
+/**
+ * Either ok with the input as it should be saved (name and instructions trimmed, blank
+ * instructions null, muscles without duplicates), or every failure found (one per field at most).
+ */
+export type CustomExerciseValidation =
+  | { ok: true; input: CustomExerciseInput }
+  | { ok: false; failures: CustomExerciseFailure[] }
+
 /** What exercise search looks at. The data layer's exercise has these fields and more. */
 export type SearchableExercise = {
   id: string

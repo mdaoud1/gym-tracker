@@ -1,4 +1,5 @@
-import type { Exercise } from '../data/index.ts'
+import { useState } from 'react'
+import type { Exercise, ExerciseWriteError, ExerciseWriteResult } from '../data/index.ts'
 
 /** One instruction step per non-blank line (the stored format is steps joined with newlines). */
 function steps(instructions: string | null): string[] {
@@ -8,14 +9,38 @@ function steps(instructions: string | null): string[] {
     .filter((line) => line !== '')
 }
 
-export function ExerciseDetailScreen({ exercise, onBack }: { exercise: Exercise; onBack: () => void }) {
+const DELETE_ERROR_TEXT: Record<ExerciseWriteError, string> = {
+  'invalid-input': "Couldn't delete. Try again.",
+  'not-found': "Couldn't delete: this exercise no longer exists or isn't yours.",
+  'not-signed-in': "Couldn't delete: you're signed out. Sign in again and retry.",
+  unknown: "Couldn't delete. Check your connection and try again.",
+}
+
+/**
+ * An exercise's details. Active custom exercises also get Edit and Delete (Delete archives,
+ * after confirmation); built-ins are read-only and get neither.
+ */
+export function ExerciseDetailScreen(props: {
+  exercise: Exercise
+  onBack: () => void
+  onEdit: () => void
+  onArchive: () => Promise<ExerciseWriteResult>
+  onArchived: () => void
+}) {
+  const { exercise, onBack } = props
   const instructionSteps = steps(exercise.instructions)
+  const editable = !exercise.isBuiltIn && exercise.archivedAt === null
   return (
     <div className="flex flex-col pb-6">
-      <div className="px-2 pt-2">
+      <div className="flex items-center justify-between px-2 pt-2">
         <button type="button" onClick={onBack} className="min-h-11 px-2 font-semibold text-emerald-400">
           ‹ Exercises
         </button>
+        {editable && (
+          <button type="button" onClick={props.onEdit} className="min-h-11 px-4 font-semibold text-emerald-400">
+            Edit
+          </button>
+        )}
       </div>
       {exercise.imageUrl ? (
         <img
@@ -30,7 +55,13 @@ export function ExerciseDetailScreen({ exercise, onBack }: { exercise: Exercise;
         </div>
       )}
       <div className="flex flex-col gap-4 p-4">
-        <h1 className="text-2xl font-bold">{exercise.name}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold">{exercise.name}</h1>
+          {!exercise.isBuiltIn && <MineMarker />}
+          {exercise.archivedAt !== null && (
+            <span className="rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
+          )}
+        </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-zinc-400">Muscles</dt>
           <dd className="capitalize">{exercise.primaryMuscles.join(', ')}</dd>
@@ -53,6 +84,80 @@ export function ExerciseDetailScreen({ exercise, onBack }: { exercise: Exercise;
             </ol>
           </section>
         )}
+        {editable && <DeleteControl name={exercise.name} onArchive={props.onArchive} onArchived={props.onArchived} />}
+      </div>
+    </div>
+  )
+}
+
+/** The "mine" marker for a custom exercise. */
+export function MineMarker() {
+  return (
+    <span className="shrink-0 rounded bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-400">Mine</span>
+  )
+}
+
+/** Delete with an inline confirmation step, then archive. A failure shows inline and allows a retry. */
+function DeleteControl(props: {
+  name: string
+  onArchive: () => Promise<ExerciseWriteResult>
+  onArchived: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<ExerciseWriteError | null>(null)
+
+  async function confirmDelete() {
+    if (deleting) return
+    setDeleting(true)
+    setError(null)
+    const result = await props.onArchive()
+    setDeleting(false)
+    if (result.ok) props.onArchived()
+    else setError(result.error)
+  }
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="mt-4 min-h-11 self-start rounded-lg bg-zinc-800 px-5 font-semibold text-red-400"
+      >
+        Delete exercise
+      </button>
+    )
+  }
+  return (
+    <div role="alertdialog" aria-label="Delete exercise" className="mt-4 flex flex-col gap-3 rounded-lg bg-zinc-900 p-4">
+      <p>
+        Delete “{props.name}”? It disappears from search. Your logged history on it is kept.
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-red-400">
+          {DELETE_ERROR_TEXT[error]}
+        </p>
+      )}
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setConfirming(false)
+            setError(null)
+          }}
+          disabled={deleting}
+          className="min-h-11 flex-1 rounded-lg bg-zinc-800 px-5 font-semibold"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={confirmDelete}
+          disabled={deleting}
+          className="min-h-11 flex-1 rounded-lg bg-red-500 px-5 font-semibold text-zinc-950 disabled:bg-zinc-700 disabled:text-zinc-400"
+        >
+          {deleting ? 'Deleting…' : 'Delete'}
+        </button>
       </div>
     </div>
   )
