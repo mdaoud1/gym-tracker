@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** done (by-hand iPhone check pending)
+**Status:** done
 
 - [x] Additive migration adds `set_active_split(split_id)` (security invoker): in one transaction makes the given split the caller's only active split; null leaves none active; fails for another user's split. Pushed only after the owner approves.
 - [x] `SplitRepository.list()` returns plain split trees (split → split days by position → split day exercises by position, with exercise name and archived flag); exported from the data layer's public surface.
@@ -12,7 +12,7 @@
 - [x] Contract tests (users A and B): first split becomes active; `setActive` swaps so exactly one split is active; `setActive(null)` leaves none; B can't activate, rename, delete or read A's split.
 - [x] Splits tab lists splits with the active one marked, a "New split" action, rename, delete (with confirm), and set active / make inactive.
 - [x] Each change saves immediately; failures show an inline error and restore the previous value.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
+- [x] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
 
 ## Comments
 

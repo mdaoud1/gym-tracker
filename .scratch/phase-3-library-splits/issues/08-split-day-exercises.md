@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 04, 07
 
-**Status:** done (by-hand iPhone check pending)
+**Status:** done
 
 - [x] Domain target validation: target sets and reps are whole numbers from 1 to an upper bound (e.g. 99); defaults 3 sets × 10 reps live in the domain. Vitest tests through the entry point.
 - [x] `SplitRepository` add (appended, default targets), update targets, remove, reorder split day exercises (full id order, positions 0..n−1, one request).
@@ -13,4 +13,4 @@
 - [x] Inline target sets × reps editing (steppers or numeric input) with validation; one or two taps for common changes.
 - [x] Move up/down and remove per exercise; archived exercises show an "archived" marker.
 - [x] Each change saves immediately; failures show an inline error and restore the previous state.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
+- [x] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.

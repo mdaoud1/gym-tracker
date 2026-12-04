@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done (by-hand iPhone check pending)
+**Status:** done
 
 - [x] Additive migration creates a public exercise-images Storage bucket; only the service role can write to it (no write policies for `authenticated`/`anon`). Pushed only after the owner approves.
 - [x] Owner-run seed script (Node TypeScript, no new dependency, outside `src/`) reads free-exercise-db from a pinned commit using a service-role key from `.env.local` under a non-`VITE_` name; the empty key name is added to `.env.example`.
@@ -18,7 +18,7 @@
 - [x] Bottom tab bar, thumb-sized, plain React state navigation (no router); each tab keeps its state when switching.
 - [x] Exercises tab loads the library once per session, shows loading and error states, lists alphabetically with lazy-loaded thumbnails and primary muscles.
 - [x] Seed run with owner approval; row count and a few images spot-checked.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on laptop and iPhone Safari.
+- [x] `tsc --noEmit` and `vitest run` pass; checked by hand on laptop and iPhone Safari.
 
 ## Comments
 

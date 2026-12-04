@@ -1,6 +1,6 @@
 # Spec: Phase 3 — Exercise library and split planner
 
-Status: done (by-hand iPhone check pending)
+Status: done
 
 ## Problem Statement
 

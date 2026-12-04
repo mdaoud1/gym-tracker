@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** done (by-hand iPhone check pending)
+**Status:** done
 
 - [x] Domain custom exercise input validation: trimmed name not empty, at least one primary muscle, muscles and equipment from the vocabularies; field-level failures in the style of phase 2's set input validation. Vitest tests through the entry point.
 - [x] `ExerciseRepository.createCustom`, `updateCustom`, `archive` with `{ ok, ... } | { ok: false, error }` results (`invalid-input`, `not-found` for missing/not mine/built-in, `not-signed-in`, `unknown`).
@@ -14,4 +14,4 @@
 - [x] Delete asks for confirmation, then archives; the exercise disappears from search.
 - [x] Customs show a "mine" marker in the list; the in-memory library updates after each change without a full reload.
 - [x] Save failures show an inline error and keep the form's values.
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari. (tsc and vitest pass; iPhone check still to do by hand.)
+- [x] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari. (tsc and vitest pass; iPhone check still to do by hand.)
