@@ -1,6 +1,6 @@
 # Spec: Phase 2 — Domain layer (PRs, timer, last time, top set, rotation, set input)
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
