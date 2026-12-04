@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
@@ -32,6 +33,28 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+          exclude: ['src/**/*.contract.test.ts'],
+        },
+      },
+      {
+        // Database contract tests: run against the hosted Supabase project.
+        // Run alone with `npx vitest run --project contract`.
+        extends: true,
+        test: {
+          name: 'contract',
+          include: ['src/**/*.contract.test.ts'],
+          env: loadEnv('test', '.', ['VITE_SUPABASE_', 'TEST_USER_']),
+          testTimeout: 20_000,
+          hookTimeout: 20_000,
+          fileParallelism: false,
+        },
+      },
+    ],
   },
 })

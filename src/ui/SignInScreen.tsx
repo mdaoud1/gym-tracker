@@ -1,0 +1,71 @@
+import { useState, type FormEvent } from 'react'
+import type { AuthRepository, SignInError } from '../data/index.ts'
+
+const errorMessages: Record<SignInError, string> = {
+  'invalid-credentials': 'Wrong email or password.',
+  network: "Couldn't reach the server. Check your connection and try again.",
+  unknown: 'Sign-in failed. Please try again.',
+}
+
+export function SignInScreen({ auth }: { auth: AuthRepository }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<SignInError | null>(null)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSubmitting(true)
+    setError(null)
+    const result = await auth.signIn(email.trim(), password)
+    // On success the session listener swaps this screen out.
+    if (!result.ok) {
+      setError(result.error)
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="flex flex-1 flex-col justify-center bg-zinc-950 p-6 text-zinc-100">
+      <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        <h1 className="text-3xl font-bold text-emerald-400">Gym Tracker</h1>
+        <label className="flex flex-col gap-1 text-sm text-zinc-400">
+          Email
+          <input
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            autoCapitalize="none"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="rounded-lg bg-zinc-900 px-3 py-3 text-base text-zinc-100 outline-none ring-1 ring-zinc-800 focus:ring-emerald-500"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm text-zinc-400">
+          Password
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="rounded-lg bg-zinc-900 px-3 py-3 text-base text-zinc-100 outline-none ring-1 ring-zinc-800 focus:ring-emerald-500"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-sm text-red-400">
+            {errorMessages[error]}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="rounded-lg bg-emerald-500 py-3 font-semibold text-zinc-950 disabled:opacity-60"
+        >
+          {submitting ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </main>
+  )
+}

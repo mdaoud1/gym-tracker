@@ -1,0 +1,15 @@
+// The data layer's public surface for the UI. The UI imports from here, never from Supabase.
+import { createSupabaseClient } from './supabase/client.ts'
+import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.ts'
+
+export type { AuthRepository, AuthSession, SignInError, SignInResult } from './authRepository.ts'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+if (typeof url !== 'string' || !url || typeof anonKey !== 'string' || !anonKey) {
+  throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in .env.local')
+}
+
+const client = createSupabaseClient(url, anonKey)
+
+export const authRepository = createSupabaseAuthRepository(client)
