@@ -4,11 +4,13 @@
 
 **Blocked by:** 04 (Sign in / sign out)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Migration adds `body_weights` (user_id, measured_on date, weight_lb numeric(6,2) > 0) with unique (user_id, measured_on)
-- [ ] RLS: rows only for their owner
-- [ ] Data layer exposes a body weight repository whose save upserts on (user, date)
-- [ ] Types regenerated
-- [ ] Contract tests: B can't read or modify A's body weight; saving twice on the same date leaves one row with the second value; zero or negative weight rejected
-- [ ] `tsc --noEmit` and `vitest run` pass
+Note: the data layer exposes `bodyWeightRepository` with `save(measuredOn, weightLb)` (upsert on user + date; returns `invalid-weight` / `not-signed-in` / `unknown` errors) and `list()` (oldest date first).
+
+- [x] Migration adds `body_weights` (user_id, measured_on date, weight_lb numeric(6,2) > 0) with unique (user_id, measured_on)
+- [x] RLS: rows only for their owner
+- [x] Data layer exposes a body weight repository whose save upserts on (user, date)
+- [x] Types regenerated
+- [x] Contract tests: B can't read or modify A's body weight; saving twice on the same date leaves one row with the second value; zero or negative weight rejected
+- [x] `tsc --noEmit` and `vitest run` pass

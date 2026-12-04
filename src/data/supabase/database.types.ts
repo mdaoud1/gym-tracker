@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      body_weights: {
+        Row: {
+          id: string
+          measured_on: string
+          user_id: string
+          weight_lb: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          measured_on: string
+          user_id: string
+          weight_lb: number
+        }
+        Update: {
+          id?: string
+          measured_on?: string
+          user_id?: string
+          weight_lb?: number
+        }
+        Relationships: []
+      }
       exercises: {
         Row: {
           archived_at: string | null

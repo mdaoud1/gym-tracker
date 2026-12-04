@@ -1,8 +1,15 @@
 // The data layer's public surface for the UI. The UI imports from here, never from Supabase.
 import { createSupabaseClient } from './supabase/client.ts'
 import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.ts'
+import { createSupabaseBodyWeightRepository } from './supabase/supabaseBodyWeightRepository.ts'
 
 export type { AuthRepository, AuthSession, SignInError, SignInResult } from './authRepository.ts'
+export type {
+  BodyWeight,
+  BodyWeightRepository,
+  SaveBodyWeightError,
+  SaveBodyWeightResult,
+} from './bodyWeightRepository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -13,3 +20,4 @@ if (typeof url !== 'string' || !url || typeof anonKey !== 'string' || !anonKey) 
 const client = createSupabaseClient(url, anonKey)
 
 export const authRepository = createSupabaseAuthRepository(client)
+export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
