@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] `SplitRepository` add, rename, delete split day; reorder takes the full new order of ids and rewrites positions 0..n−1 in a single request; adds append at the end; deletes don't renumber.
-- [ ] Contract tests: reorder produces the requested order; deleting a split day leaves an existing finished workout in place with a null split day; B can't add to, reorder or delete A's split days.
-- [ ] Split editor screen lists split days in position order with rename, delete (with confirm), and move up/down (disabled at the ends).
-- [ ] Each change saves immediately; failures show an inline error and restore the previous state.
+- [x] `SplitRepository` add, rename, delete split day; reorder takes the full new order of ids and rewrites positions 0..n−1 in a single request; adds append at the end; deletes don't renumber.
+- [x] Contract tests: reorder produces the requested order; deleting a split day leaves an existing finished workout in place with a null split day; B can't add to, reorder or delete A's split days.
+- [x] Split editor screen lists split days in position order with rename, delete (with confirm), and move up/down (disabled at the ends).
+- [x] Each change saves immediately; failures show an inline error and restore the previous state.
 - [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { signInAs, type SignedInTestUser } from './contractTestClients.ts'
 import { createSupabaseSplitRepository } from './supabaseSplitRepository.ts'
-import type { Split, SplitRepository } from '../splitRepository.ts'
+import type { Split, SplitDay, SplitRepository } from '../splitRepository.ts'
 
 describe('SplitRepository', () => {
   let a: SignedInTestUser
@@ -10,12 +10,19 @@ describe('SplitRepository', () => {
   let bRepo: SplitRepository
   const aSplitIds: string[] = []
   const aExerciseIds: string[] = []
+  const aWorkoutIds: string[] = []
 
   async function createSplit(name: string): Promise<Split> {
     const result = await aRepo.create(name)
     if (!result.ok) throw new Error(`A could not create split ${name}: ${result.error}`)
     aSplitIds.push(result.split.id)
     return result.split
+  }
+
+  async function addSplitDay(splitId: string, name: string): Promise<SplitDay> {
+    const result = await aRepo.addSplitDay(splitId, name)
+    if (!result.ok) throw new Error(`A could not add split day ${name}: ${result.error}`)
+    return result.splitDay
   }
 
   beforeAll(async () => {
@@ -28,6 +35,7 @@ describe('SplitRepository', () => {
   })
 
   afterAll(async () => {
+    if (aWorkoutIds.length > 0) await a.client.from('workouts').delete().in('id', aWorkoutIds)
     if (aSplitIds.length > 0) await a.client.from('splits').delete().in('id', aSplitIds)
     if (aExerciseIds.length > 0) await a.client.from('exercises').delete().in('id', aExerciseIds)
     await a.auth.signOut()
@@ -164,6 +172,125 @@ describe('SplitRepository', () => {
       { ok: false, error: 'not-found' },
     ])
     expect((await aRepo.list()).find((s) => s.id === split.id)?.name).toBe('Contract test: A private')
+  })
+
+  it('adds split days at the end of the rotation, trimming the name; a blank name is invalid input', async () => {
+    const split = await createSplit('Contract test: days')
+
+    const push = await aRepo.addSplitDay(split.id, '  Push ')
+    const pull = await aRepo.addSplitDay(split.id, 'Pull')
+    const blank = await aRepo.addSplitDay(split.id, '  ')
+
+    if (!push.ok || !pull.ok) throw new Error('A could not add split days')
+    expect(push.splitDay).toEqual({ id: push.splitDay.id, name: 'Push', position: 0, exercises: [] })
+    expect(pull.splitDay).toEqual({ id: pull.splitDay.id, name: 'Pull', position: 1, exercises: [] })
+    expect(blank).toEqual({ ok: false, error: 'invalid-input' })
+    expect((await aRepo.list()).find((s) => s.id === split.id)?.days.map((d) => d.name)).toEqual(['Push', 'Pull'])
+  })
+
+  it('renames a split day, trimming the name; a blank name is invalid input', async () => {
+    const split = await createSplit('Contract test: rename day')
+    const day = await addSplitDay(split.id, 'Psuh')
+
+    const renamed = await aRepo.renameSplitDay(day.id, ' Push  ')
+    const blank = await aRepo.renameSplitDay(day.id, '')
+
+    expect(renamed).toEqual({ ok: true })
+    expect(blank).toEqual({ ok: false, error: 'invalid-input' })
+    expect((await aRepo.list()).find((s) => s.id === split.id)?.days.map((d) => d.name)).toEqual(['Push'])
+  })
+
+  it('reorders split days into the requested order, renumbering positions from 0', async () => {
+    const split = await createSplit('Contract test: reorder days')
+    const push = await addSplitDay(split.id, 'Push')
+    const pull = await addSplitDay(split.id, 'Pull')
+    const legs = await addSplitDay(split.id, 'Legs')
+
+    const result = await aRepo.reorderSplitDays(split.id, [legs.id, push.id, pull.id])
+
+    expect(result).toEqual({ ok: true })
+    const days = (await aRepo.list()).find((s) => s.id === split.id)?.days
+    expect(days?.map(({ id, name, position }) => ({ id, name, position }))).toEqual([
+      { id: legs.id, name: 'Legs', position: 0 },
+      { id: push.id, name: 'Push', position: 1 },
+      { id: pull.id, name: 'Pull', position: 2 },
+    ])
+  })
+
+  it("rejects a reorder that isn't exactly the split's current split days, changing nothing", async () => {
+    const split = await createSplit('Contract test: stale reorder')
+    const push = await addSplitDay(split.id, 'Push')
+    const pull = await addSplitDay(split.id, 'Pull')
+    const other = await createSplit('Contract test: other split')
+    const elsewhere = await addSplitDay(other.id, 'Elsewhere')
+
+    const missing = await aRepo.reorderSplitDays(split.id, [pull.id])
+    const foreign = await aRepo.reorderSplitDays(split.id, [pull.id, push.id, elsewhere.id])
+    const repeated = await aRepo.reorderSplitDays(split.id, [pull.id, pull.id])
+
+    expect([missing, foreign, repeated]).toEqual([
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+      { ok: false, error: 'invalid-input' },
+    ])
+    const listed = await aRepo.list()
+    expect(listed.find((s) => s.id === split.id)?.days.map((d) => d.name)).toEqual(['Push', 'Pull'])
+    expect(listed.find((s) => s.id === other.id)?.days.map((d) => d.name)).toEqual(['Elsewhere'])
+  })
+
+  it('deletes a split day without renumbering the rest; a finished workout from it stays with no split day', async () => {
+    const split = await createSplit('Contract test: delete day')
+    const push = await addSplitDay(split.id, 'Push')
+    const pull = await addSplitDay(split.id, 'Pull')
+    const legs = await addSplitDay(split.id, 'Legs')
+    // No WorkoutRepository write yet (phase 4): insert a finished workout directly, both times from one clock.
+    const workout = await a.client
+      .from('workouts')
+      .insert({
+        user_id: a.session.userId,
+        split_day_id: pull.id,
+        started_at: '2026-01-01T10:00:00+00:00',
+        ended_at: '2026-01-01T11:00:00+00:00',
+      })
+      .select('id')
+      .single()
+    if (workout.error) throw new Error(workout.error.message)
+    aWorkoutIds.push(workout.data.id)
+
+    const deleted = await aRepo.deleteSplitDay(pull.id)
+    const again = await aRepo.deleteSplitDay(pull.id)
+
+    expect([deleted, again]).toEqual([{ ok: true }, { ok: false, error: 'not-found' }])
+    const days = (await aRepo.list()).find((s) => s.id === split.id)?.days
+    expect(days?.map(({ id, position }) => ({ id, position }))).toEqual([
+      { id: push.id, position: 0 },
+      { id: legs.id, position: 2 },
+    ])
+    const kept = await a.client.from('workouts').select('id, split_day_id').eq('id', workout.data.id)
+    expect(kept.data).toEqual([{ id: workout.data.id, split_day_id: null }])
+  })
+
+  it("B cannot add to, rename, reorder or delete A's split days", async () => {
+    const split = await createSplit('Contract test: A days private')
+    const push = await addSplitDay(split.id, 'Push')
+    const pull = await addSplitDay(split.id, 'Pull')
+
+    const added = await bRepo.addSplitDay(split.id, 'Intruder')
+    const renamed = await bRepo.renameSplitDay(push.id, 'Renamed by B')
+    const reordered = await bRepo.reorderSplitDays(split.id, [pull.id, push.id])
+    const deleted = await bRepo.deleteSplitDay(push.id)
+
+    expect([added, renamed, reordered, deleted]).toEqual([
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+      { ok: false, error: 'not-found' },
+    ])
+    const days = (await aRepo.list()).find((s) => s.id === split.id)?.days
+    expect(days?.map(({ id, name, position }) => ({ id, name, position }))).toEqual([
+      { id: push.id, name: 'Push', position: 0 },
+      { id: pull.id, name: 'Pull', position: 1 },
+    ])
   })
 
   // Needs migration 20261205010000_add_set_active_split.sql pushed to the hosted project.

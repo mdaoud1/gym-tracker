@@ -31,6 +31,7 @@ export type SplitWriteError = 'invalid-input' | 'not-found' | 'not-signed-in' | 
 
 export type SplitResult = { ok: true; split: Split } | { ok: false; error: SplitWriteError }
 export type SplitWriteResult = { ok: true } | { ok: false; error: SplitWriteError }
+export type SplitDayResult = { ok: true; splitDay: SplitDay } | { ok: false; error: SplitWriteError }
 
 export type SplitRepository = {
   /** The signed-in user's splits as trees: split days by position, their exercises by position. */
@@ -42,4 +43,14 @@ export type SplitRepository = {
   delete(splitId: string): Promise<SplitWriteResult>
   /** Makes the split the user's only active split in one step; null leaves none active. */
   setActive(splitId: string | null): Promise<SplitWriteResult>
+  /** Adds an empty split day at the end of the split's rotation. */
+  addSplitDay(splitId: string, name: string): Promise<SplitDayResult>
+  renameSplitDay(splitDayId: string, name: string): Promise<SplitWriteResult>
+  /** Deletes a split day with its exercises; the other days keep their positions. Past workouts keep their data. */
+  deleteSplitDay(splitDayId: string): Promise<SplitWriteResult>
+  /**
+   * Puts the split's days in the given order (positions 0..n−1) in one write. The ids must be exactly
+   * the split's current split days, otherwise nothing changes and the result is `invalid-input`.
+   */
+  reorderSplitDays(splitId: string, splitDayIds: string[]): Promise<SplitWriteResult>
 }

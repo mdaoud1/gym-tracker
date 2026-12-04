@@ -116,5 +116,63 @@ export function createSupabaseSplitRepository(client: GymSupabaseClient): SplitR
       if (NOT_FOUND_CODES.has(error.code)) return { ok: false, error: 'not-found' }
       return { ok: false, error: 'unknown' }
     },
+
+    async addSplitDay(splitId, name) {
+      const trimmed = name.trim()
+      if (trimmed === '') return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      // Reading the split first tells "not mine or missing" apart and finds the end of the rotation.
+      const split = await client.from('splits').select('id, split_days (position)').eq('id', splitId).maybeSingle()
+      if (split.error) return { ok: false, error: NOT_FOUND_CODES.has(split.error.code) ? 'not-found' : 'unknown' }
+      if (!split.data) return { ok: false, error: 'not-found' }
+      const position = Math.max(-1, ...split.data.split_days.map((day) => day.position)) + 1
+
+      const { data, error } = await client
+        .from('split_days')
+        .insert({ split_id: splitId, name: trimmed, position })
+        .select('id, name, position')
+        .single()
+      if (error) return { ok: false, error: 'unknown' }
+      return { ok: true, splitDay: { ...data, exercises: [] } }
+    },
+
+    async renameSplitDay(splitDayId, name) {
+      const trimmed = name.trim()
+      if (trimmed === '') return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      const { data, error } = await client.from('split_days').update({ name: trimmed }).eq('id', splitDayId).select('id')
+      if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async deleteSplitDay(splitDayId) {
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      // Its exercises cascade; past workouts keep their data (their split_day_id becomes null).
+      // The other days keep their positions: gaps are harmless, positions only sort.
+      const { data, error } = await client.from('split_days').delete().eq('id', splitDayId).select('id')
+      if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async reorderSplitDays(splitId, splitDayIds) {
+      if (!(await signedInUserId())) return { ok: false, error: 'not-signed-in' }
+
+      const split = await client.from('splits').select('id, split_days (id, name)').eq('id', splitId).maybeSingle()
+      if (split.error) return { ok: false, error: NOT_FOUND_CODES.has(split.error.code) ? 'not-found' : 'unknown' }
+      if (!split.data) return { ok: false, error: 'not-found' }
+      const names = new Map(split.data.split_days.map((day) => [day.id, day.name]))
+      // Exactly the split's current days: an upsert must never insert a day back or move one in from elsewhere.
+      if (new Set(splitDayIds).size !== names.size || !splitDayIds.every((id) => names.has(id))) {
+        return { ok: false, error: 'invalid-input' }
+      }
+
+      // One request rewrites every position (there is no unique index on position, so no swap conflicts).
+      const rows = splitDayIds.map((id, position) => ({ id, split_id: splitId, name: names.get(id)!, position }))
+      const { error } = await client.from('split_days').upsert(rows, { onConflict: 'id' })
+      return error ? { ok: false, error: 'unknown' } : { ok: true }
+    },
   }
 }
