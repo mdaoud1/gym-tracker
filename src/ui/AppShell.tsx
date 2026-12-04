@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { exerciseRepository, type AuthRepository, type AuthSession } from '../data/index.ts'
+import { ExercisesScreen } from './ExercisesScreen.tsx'
+import { SplitsScreen } from './SplitsScreen.tsx'
+import { TodayScreen } from './TodayScreen.tsx'
+import { useExerciseLibrary } from './useExerciseLibrary.ts'
+
+type Tab = 'today' | 'exercises' | 'splits'
+
+const tabs: { id: Tab; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'exercises', label: 'Exercises' },
+  { id: 'splits', label: 'Splits' },
+]
+
+/** The signed-in app: one screen per tab above a bottom tab bar. */
+export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRepository }) {
+  const [tab, setTab] = useState<Tab>('today')
+  const library = useExerciseLibrary(exerciseRepository)
+
+  // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
+  return (
+    <div className="flex h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] flex-col bg-zinc-950 text-zinc-100">
+      <main className="relative min-h-0 flex-1">
+        <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <TodayScreen session={session} auth={auth} />
+        </section>
+        <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <ExercisesScreen library={library} />
+        </section>
+        <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <SplitsScreen />
+        </section>
+      </main>
+      <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900">
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            aria-current={tab === id ? 'page' : undefined}
+            className={`h-16 flex-1 text-sm font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}

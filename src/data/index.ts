@@ -2,6 +2,7 @@
 import { createSupabaseClient } from './supabase/client.ts'
 import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.ts'
 import { createSupabaseBodyWeightRepository } from './supabase/supabaseBodyWeightRepository.ts'
+import { createSupabaseExerciseRepository } from './supabase/supabaseExerciseRepository.ts'
 
 export type {
   AuthRepository,
@@ -18,6 +19,7 @@ export type {
   SaveBodyWeightError,
   SaveBodyWeightResult,
 } from './bodyWeightRepository.ts'
+export type { Exercise, ExerciseRepository } from './exerciseRepository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -29,3 +31,4 @@ const client = createSupabaseClient(url, anonKey)
 
 export const authRepository = createSupabaseAuthRepository(client)
 export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
+export const exerciseRepository = createSupabaseExerciseRepository(client)
