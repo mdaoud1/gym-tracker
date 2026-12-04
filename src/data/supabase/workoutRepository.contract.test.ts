@@ -406,6 +406,24 @@ describe('WorkoutRepository', () => {
     expect((await aRepo.get(workoutId))?.exercises[0]?.sets).toEqual([])
   })
 
+  it('logSet with a set number another set already has is a conflict (rolled back, not retried)', async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const [first] = await insertSets(workoutExerciseId, 1)
+    const clash = {
+      id: crypto.randomUUID(),
+      workoutExerciseId,
+      setNumber: 1,
+      weightLb: 100,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+      completedAt: '2026-05-01T17:05:00+00:00',
+    }
+
+    expect(await aRepo.logSet(clash)).toEqual({ ok: false, error: 'conflict' })
+    expect((await aRepo.get(workoutId))?.exercises[0]?.sets.map((set) => set.id)).toEqual([first])
+  })
+
   it("updateSet changes weight, reps, RPE and warm-up but keeps completed_at; refuses invalid input and B's edit", async () => {
     const { workoutId, workoutExerciseId } = await startWithOneExercise()
     const [first, second] = await insertSets(workoutExerciseId, 2)

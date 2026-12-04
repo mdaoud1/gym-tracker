@@ -57,8 +57,10 @@ export type FinishedWorkoutSummary = {
 }
 
 /**
- * Why a workout write failed. `conflict`: a workout is already in progress. `not-found`: missing or not
- * the signed-in user's.
+ * Why a workout write failed. `conflict`: a workout is already in progress, or a set number is already
+ * taken. `not-found`: missing or not the signed-in user's. `invalid-input`, `not-found` and `conflict` are
+ * the server refusing the write (retrying can't help); `unknown` (e.g. no network) and `not-signed-in` may
+ * succeed on retry.
  */
 export type WorkoutWriteError = 'invalid-input' | 'not-found' | 'conflict' | 'not-signed-in' | 'unknown'
 

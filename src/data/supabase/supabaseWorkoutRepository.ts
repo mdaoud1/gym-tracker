@@ -1,6 +1,6 @@
 import { validateSetInput, type HistorySet, type TimerPhase } from '../../domain/index.ts'
 import { isExactReorder, nextPosition } from '../../domain/index.ts'
-import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
+import type { Workout, WorkoutRepository, WorkoutWriteError } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
 
@@ -23,6 +23,22 @@ const CHECK_VIOLATION = '23514'
 const NOT_FOUND_CODES = new Set(['P0002', INVALID_UUID_CODE])
 // Logging a set: RLS refuses a workout exercise that isn't the user's (42501); a missing one fails the foreign key (23503).
 const SET_PARENT_NOT_FOUND_CODES = new Set(['42501', '23503', INVALID_UUID_CODE])
+// Deleting a set or a workout exercise: a missing row (or parent) is not found. delete_set raises 42501
+// when the caller isn't signed in, so it is left out: the session may come back.
+const ROW_NOT_FOUND_CODES = new Set(['23503', 'P0002', INVALID_UUID_CODE])
+
+/**
+ * A failed write's error. Postgres refusing the write itself is a rejection the session rolls back
+ * instead of retrying: `notFoundCodes` → `not-found`, another unique violation (e.g. a taken set number)
+ * → `conflict`, any other data exception (class 22) or integrity violation (class 23, e.g. a check)
+ * → `invalid-input`. Anything else (no network, server down, an expired sign-in) is `unknown`: retried.
+ */
+function writeError(error: { code: string }, notFoundCodes: ReadonlySet<string>): WorkoutWriteError {
+  if (notFoundCodes.has(error.code)) return 'not-found'
+  if (error.code === UNIQUE_VIOLATION) return 'conflict'
+  if (/^2[23][0-9A-Z]{3}$/.test(error.code)) return 'invalid-input'
+  return 'unknown'
+}
 
 type WorkoutRow = {
   id: string
@@ -223,7 +239,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (!error) return { ok: true }
       // A retry of an insert that already reached the server: the set is stored.
       if (error.code === UNIQUE_VIOLATION && error.message.includes('sets_pkey')) return { ok: true }
-      return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
+      return { ok: false, error: writeError(error, SET_PARENT_NOT_FOUND_CODES) }
     },
 
     async updateSet(setId, input) {
@@ -236,8 +252,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
         .update({ weight_lb: input.weightLb, reps: input.reps, rpe: input.rpe, is_warmup: input.isWarmup })
         .eq('id', setId)
         .select('id')
-      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
-      if (error) return { ok: false, error: 'unknown' }
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },
 
@@ -247,7 +262,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       const { error } = await client.rpc('delete_set', { set_id: setId })
       // An id that isn't a UUID names no set: nothing to delete.
       if (error?.code === INVALID_UUID_CODE) return { ok: true }
-      if (error) return { ok: false, error: 'unknown' }
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return { ok: true }
     },
 
@@ -273,7 +288,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (!error) return { ok: true }
       if (error.code === UNIQUE_VIOLATION && error.message.includes('workout_exercises_pkey')) return { ok: true }
       // RLS refuses an exercise the user can't read; a missing one fails the foreign key.
-      return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
+      return { ok: false, error: writeError(error, SET_PARENT_NOT_FOUND_CODES) }
     },
 
     async removeExercise(workoutExerciseId) {
@@ -281,7 +296,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
 
       // Its sets go with it (cascade). RLS hides other users' rows, so their removal deletes nothing.
       const { error } = await client.from('workout_exercises').delete().eq('id', workoutExerciseId)
-      if (error && error.code !== INVALID_UUID_CODE) return { ok: false, error: 'unknown' }
+      if (error && error.code !== INVALID_UUID_CODE) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return { ok: true }
     },
 
@@ -302,7 +317,8 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       // One request rewrites every position (no unique index on position, so no swap conflicts).
       const rows = ids.map((id, position) => ({ ...items.get(id)!, workout_id: workoutId, position }))
       const { error } = await client.from('workout_exercises').upsert(rows, { onConflict: 'id' })
-      return error ? { ok: false, error: 'unknown' } : { ok: true }
+      // RLS refuses a row that isn't the user's (42501).
+      return error ? { ok: false, error: writeError(error, SET_PARENT_NOT_FOUND_CODES) } : { ok: true }
     },
 
     async saveTimer(workoutId, timer) {
@@ -329,8 +345,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
         .eq('id', workoutId)
         .is('ended_at', null)
         .select('id')
-      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
-      if (error) return { ok: false, error: 'unknown' }
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },
 
@@ -365,8 +380,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 
       const { data, error } = await client.from('workouts').update({ notes }).eq('id', workoutId).select('id')
-      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
-      if (error) return { ok: false, error: 'unknown' }
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },
 
@@ -375,8 +389,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
 
       // Only an in-progress workout; its exercises and sets go with it (cascade).
       const { data, error } = await client.from('workouts').delete().eq('id', workoutId).is('ended_at', null).select('id')
-      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
-      if (error) return { ok: false, error: 'unknown' }
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },
   }
