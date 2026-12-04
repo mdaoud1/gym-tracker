@@ -1,6 +1,6 @@
 # Spec: Phase 1 — Foundation (scaffold, PWA, auth, schema + RLS)
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 
