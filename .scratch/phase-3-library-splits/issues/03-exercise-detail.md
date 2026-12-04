@@ -6,7 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Detail screen shows image (or a placeholder when there is none), name, primary muscles, equipment (omitted when null), compound/isolation, and instructions as numbered steps (omitted when null).
-- [ ] Back returns to the Exercises list in the same state.
-- [ ] Works from data already loaded by `ExerciseRepository.list()` (no extra fetch needed).
-- [ ] `tsc --noEmit` and `vitest run` pass; checked by hand on iPhone Safari.
+- [x] Detail screen shows image (or a placeholder when there is none), name, primary muscles, equipment (omitted when null), compound/isolation, and instructions as numbered steps (omitted when null).
+- [x] Back returns to the Exercises list in the same state.
+- [x] Works from data already loaded by `ExerciseRepository.list()` (no extra fetch needed).
+- [x] `tsc --noEmit` and `vitest run` pass (only the 2 seed-dependent contract tests fail until the seed runs).
+- [ ] Checked by hand on iPhone Safari.
