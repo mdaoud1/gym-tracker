@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { signInAs, type SignedInTestUser } from './contractTestClients.ts'
 import { createSupabaseWorkoutRepository } from './supabaseWorkoutRepository.ts'
 import type { WorkoutRepository } from '../workoutRepository.ts'
@@ -9,6 +9,8 @@ describe('WorkoutRepository', () => {
   let aRepo: WorkoutRepository
   let bRepo: WorkoutRepository
   const aSplitIds: string[] = []
+  const bSplitIds: string[] = []
+  const aExerciseIds: string[] = []
   const aWorkoutIds: string[] = []
   const bWorkoutIds: string[] = []
 
@@ -32,6 +34,97 @@ describe('WorkoutRepository', () => {
     return data.id
   }
 
+  async function createCustomExercise(name: string, archived = false): Promise<string> {
+    const { data, error } = await a.client
+      .from('exercises')
+      .insert({
+        owner_id: a.session.userId,
+        name,
+        equipment: 'barbell',
+        is_compound: true,
+        archived_at: archived ? '2026-01-01T00:00:00+00:00' : null,
+      })
+      .select('id')
+      .single()
+    if (error) throw new Error(`Could not create exercise: ${error.message}`)
+    aExerciseIds.push(data.id)
+    return data.id
+  }
+
+  /** Creates a split with one split day holding the given exercises and targets. */
+  async function createSplitDay(
+    user: SignedInTestUser,
+    exercises: { exerciseId: string; position: number; targetSets: number; targetReps: number }[],
+  ): Promise<{ splitDayId: string; itemIds: string[] }> {
+    const split = await user.client
+      .from('splits')
+      .insert({ user_id: user.session.userId, name: 'Contract test: start', is_active: false })
+      .select('id')
+      .single()
+    if (split.error) throw new Error(split.error.message)
+    ;(user === a ? aSplitIds : bSplitIds).push(split.data.id)
+    const day = await user.client
+      .from('split_days')
+      .insert({ split_id: split.data.id, name: 'Push', position: 0 })
+      .select('id')
+      .single()
+    if (day.error) throw new Error(day.error.message)
+    const itemIds: string[] = []
+    for (const item of exercises) {
+      const row = await user.client
+        .from('split_day_exercises')
+        .insert({
+          split_day_id: day.data.id,
+          exercise_id: item.exerciseId,
+          position: item.position,
+          target_sets: item.targetSets,
+          target_reps: item.targetReps,
+        })
+        .select('id')
+        .single()
+      if (row.error) throw new Error(row.error.message)
+      itemIds.push(row.data.id)
+    }
+    return { splitDayId: day.data.id, itemIds }
+  }
+
+  /** Starts a workout through the repository and tracks it for clean-up. */
+  async function start(repo: WorkoutRepository, splitDayId: string | null, startedAt: string) {
+    const result = await repo.start(splitDayId, startedAt)
+    if (result.ok) (repo === aRepo ? aWorkoutIds : bWorkoutIds).push(result.workoutId)
+    return result
+  }
+
+  /** Logs `count` sets (numbered 1..count) on one of A's workout exercises; returns their ids in order. */
+  async function insertSets(workoutExerciseId: string, count: number): Promise<string[]> {
+    const { data, error } = await a.client
+      .from('sets')
+      .insert(
+        Array.from({ length: count }, (_, i) => ({
+          workout_exercise_id: workoutExerciseId,
+          set_number: i + 1,
+          weight_lb: 100 + i * 10,
+          reps: 5,
+          completed_at: `2026-05-01T17:0${i}:00+00:00`,
+        })),
+      )
+      .select('id, set_number')
+      .order('set_number', { ascending: true })
+    if (error) throw new Error(error.message)
+    return data.map((row) => row.id)
+  }
+
+  /** Starts A's workout from a new split day holding one exercise; returns the workout and workout exercise ids. */
+  async function startWithOneExercise(): Promise<{ workoutId: string; workoutExerciseId: string }> {
+    const bench = await createCustomExercise('Contract test: bench')
+    const { splitDayId } = await createSplitDay(a, [{ exerciseId: bench, position: 0, targetSets: 3, targetReps: 5 }])
+    const result = await start(aRepo, splitDayId, '2026-05-01T17:00:00+00:00')
+    if (!result.ok) throw new Error(`start failed: ${result.error}`)
+    const workoutExerciseId = (await aRepo.get(result.workoutId))?.exercises[0]?.id
+    if (!workoutExerciseId) throw new Error('start copied no exercise')
+    return { workoutId: result.workoutId, workoutExerciseId }
+  }
+
   beforeAll(async () => {
     a = await signInAs('A')
     b = await signInAs('B')
@@ -39,10 +132,16 @@ describe('WorkoutRepository', () => {
     bRepo = createSupabaseWorkoutRepository(b.client)
   })
 
+  // A user has at most one workout in progress, so each test removes the workouts it made.
+  afterEach(async () => {
+    if (aWorkoutIds.length > 0) await a.client.from('workouts').delete().in('id', aWorkoutIds.splice(0))
+    if (bWorkoutIds.length > 0) await b.client.from('workouts').delete().in('id', bWorkoutIds.splice(0))
+  })
+
   afterAll(async () => {
-    if (aWorkoutIds.length > 0) await a.client.from('workouts').delete().in('id', aWorkoutIds)
-    if (bWorkoutIds.length > 0) await b.client.from('workouts').delete().in('id', bWorkoutIds)
     if (aSplitIds.length > 0) await a.client.from('splits').delete().in('id', aSplitIds)
+    if (bSplitIds.length > 0) await b.client.from('splits').delete().in('id', bSplitIds)
+    if (aExerciseIds.length > 0) await a.client.from('exercises').delete().in('id', aExerciseIds)
     await a.auth.signOut()
     await b.auth.signOut()
   })
@@ -79,5 +178,146 @@ describe('WorkoutRepository', () => {
       { splitDayId: day.data.id, endedAt: '2026-03-02T18:00:00+00:00' },
     ])
     expect(bRefs).toEqual([{ splitDayId: null, endedAt: '2026-03-04T18:00:00+00:00' }])
+  })
+
+  it("starts from a split day: Active from started-at, zero totals, the day's exercises copied in order with targets", async () => {
+    const bench = await createCustomExercise('Contract test: bench')
+    const fly = await createCustomExercise('Contract test: fly (archived)', true)
+    const { splitDayId } = await createSplitDay(a, [
+      { exerciseId: fly, position: 1, targetSets: 4, targetReps: 12 },
+      { exerciseId: bench, position: 0, targetSets: 3, targetReps: 5 },
+    ])
+    const startedAt = '2026-05-01T17:00:00+00:00'
+
+    const result = await start(aRepo, splitDayId, startedAt)
+    if (!result.ok) throw new Error(`start failed: ${result.error}`)
+    const workout = await aRepo.get(result.workoutId)
+
+    expect(workout).toMatchObject({
+      id: result.workoutId,
+      splitDayId,
+      splitDayName: 'Push',
+      startedAt,
+      endedAt: null,
+      timer: { phase: 'active', phaseStartedAt: startedAt, activeSeconds: 0, restSeconds: 0 },
+      notes: null,
+    })
+    expect(workout?.exercises).toEqual([
+      expect.objectContaining({
+        exerciseId: bench,
+        exerciseName: 'Contract test: bench',
+        exerciseArchived: false,
+        isCompound: true,
+        equipment: 'barbell',
+        position: 0,
+        targetSets: 3,
+        targetReps: 5,
+        sets: [],
+      }),
+      expect.objectContaining({ exerciseId: fly, exerciseArchived: true, position: 1, targetSets: 4, targetReps: 12 }),
+    ])
+    expect(await aRepo.getInProgress()).toEqual(workout)
+  })
+
+  it('later split edits do not change a started workout', async () => {
+    const bench = await createCustomExercise('Contract test: bench')
+    const row = await createCustomExercise('Contract test: row')
+    const { splitDayId, itemIds } = await createSplitDay(a, [
+      { exerciseId: bench, position: 0, targetSets: 3, targetReps: 5 },
+      { exerciseId: row, position: 1, targetSets: 3, targetReps: 8 },
+    ])
+    const result = await start(aRepo, splitDayId, '2026-05-01T17:00:00+00:00')
+    if (!result.ok) throw new Error(`start failed: ${result.error}`)
+    const before = await aRepo.get(result.workoutId)
+
+    await a.client.from('split_day_exercises').update({ target_sets: 5, target_reps: 3 }).eq('id', itemIds[0] ?? '')
+    await a.client.from('split_day_exercises').delete().eq('id', itemIds[1] ?? '')
+    await a.client
+      .from('split_day_exercises')
+      .insert({ split_day_id: splitDayId, exercise_id: row, position: 2, target_sets: 1, target_reps: 1 })
+
+    expect(await aRepo.get(result.workoutId)).toEqual(before)
+  })
+
+  it('starts an empty workout; a second start is a conflict', async () => {
+    const first = await start(aRepo, null, '2026-05-01T17:00:00+00:00')
+    const second = await start(aRepo, null, '2026-05-01T17:01:00+00:00')
+
+    if (!first.ok) throw new Error(`start failed: ${first.error}`)
+    expect(second).toEqual({ ok: false, error: 'conflict' })
+    expect(await aRepo.getInProgress()).toMatchObject({
+      id: first.workoutId,
+      splitDayId: null,
+      splitDayName: null,
+      exercises: [],
+    })
+  })
+
+  it("refuses to start from another user's split day", async () => {
+    const { splitDayId } = await createSplitDay(b, [])
+
+    const result = await start(aRepo, splitDayId, '2026-05-01T17:00:00+00:00')
+
+    expect(result).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.getInProgress()).toBeNull()
+  })
+
+  it('get lists sets by set number; delete_set renumbers the rest 1..n and is idempotent', async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const setIds = await insertSets(workoutExerciseId, 4)
+
+    const tree = await aRepo.get(workoutId)
+    expect(tree?.exercises[0]?.sets).toEqual(
+      setIds.map((id, i) => ({
+        id,
+        setNumber: i + 1,
+        weightLb: 100 + i * 10,
+        reps: 5,
+        rpe: null,
+        isWarmup: false,
+        completedAt: `2026-05-01T17:0${i}:00+00:00`,
+      })),
+    )
+
+    const first = await a.client.rpc('delete_set', { set_id: setIds[1] ?? '' })
+    const retry = await a.client.rpc('delete_set', { set_id: setIds[1] ?? '' })
+    // B's call on A's set is a no-op: RLS hides the set.
+    const byB = await b.client.rpc('delete_set', { set_id: setIds[0] ?? '' })
+
+    expect(first.error).toBeNull()
+    expect(retry.error).toBeNull()
+    expect(byB.error).toBeNull()
+    const after = await aRepo.get(workoutId)
+    expect(after?.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([
+      [setIds[0], 1],
+      [setIds[2], 2],
+      [setIds[3], 3],
+    ])
+  })
+
+  it("B can't read or discard A's workout; discard removes A's workout with its exercises and sets", async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    await insertSets(workoutExerciseId, 2)
+
+    expect(await bRepo.get(workoutId)).toBeNull()
+    expect(await bRepo.getInProgress()).toBeNull()
+    expect(await bRepo.discard(workoutId)).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.get(workoutId)).not.toBeNull()
+
+    expect(await aRepo.discard(workoutId)).toEqual({ ok: true })
+
+    expect(await aRepo.get(workoutId)).toBeNull()
+    expect(await aRepo.getInProgress()).toBeNull()
+    const exercises = await a.client.from('workout_exercises').select('id').eq('workout_id', workoutId)
+    expect(exercises.data).toEqual([])
+    const sets = await a.client.from('sets').select('id').eq('workout_exercise_id', workoutExerciseId)
+    expect(sets.data).toEqual([])
+  })
+
+  it('discard refuses a finished workout', async () => {
+    const id = await insertWorkout(a, { startedAt: '2026-03-01T17:00:00+00:00', endedAt: '2026-03-01T18:00:00+00:00' })
+
+    expect(await aRepo.discard(id)).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.get(id)).not.toBeNull()
   })
 })

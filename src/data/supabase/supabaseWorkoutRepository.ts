@@ -1,7 +1,97 @@
-import type { WorkoutRepository } from '../workoutRepository.ts'
+import type { TimerPhase } from '../../domain/index.ts'
+import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
+import { INVALID_UUID_CODE, signedInUserId } from './repositoryHelpers.ts'
+
+const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started_at, active_seconds, rest_seconds, notes,
+  split_days (name),
+  workout_exercises (id, exercise_id, position, target_sets, target_reps,
+    exercises (name, archived_at, is_compound, equipment),
+    sets (id, set_number, weight_lb, reps, rpe, is_warmup, completed_at))`
+
+// unique_violation: the one-in-progress-per-user index (a workout is already in progress).
+const UNIQUE_VIOLATION = '23505'
+// start_workout raises no_data_found (P0002) for a split day that isn't the caller's.
+const NOT_FOUND_CODES = new Set(['P0002', INVALID_UUID_CODE])
+
+type WorkoutRow = {
+  id: string
+  split_day_id: string | null
+  started_at: string
+  ended_at: string | null
+  timer_phase: string
+  phase_started_at: string
+  active_seconds: number
+  rest_seconds: number
+  notes: string | null
+  split_days: { name: string } | null
+  workout_exercises: {
+    id: string
+    exercise_id: string
+    position: number
+    target_sets: number | null
+    target_reps: number | null
+    exercises: { name: string; archived_at: string | null; is_compound: boolean; equipment: string | null } | null
+    sets: {
+      id: string
+      set_number: number
+      weight_lb: number
+      reps: number
+      rpe: number | null
+      is_warmup: boolean
+      completed_at: string
+    }[]
+  }[]
+}
+
+function toWorkout(row: WorkoutRow): Workout {
+  return {
+    id: row.id,
+    splitDayId: row.split_day_id,
+    splitDayName: row.split_days?.name ?? null,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    timer: {
+      phase: row.timer_phase as TimerPhase,
+      phaseStartedAt: row.phase_started_at,
+      activeSeconds: row.active_seconds,
+      restSeconds: row.rest_seconds,
+    },
+    notes: row.notes,
+    exercises: row.workout_exercises.map((item) => ({
+      id: item.id,
+      exerciseId: item.exercise_id,
+      exerciseName: item.exercises?.name ?? '',
+      exerciseArchived: item.exercises?.archived_at != null,
+      isCompound: item.exercises?.is_compound ?? false,
+      equipment: item.exercises?.equipment ?? null,
+      position: item.position,
+      targetSets: item.target_sets,
+      targetReps: item.target_reps,
+      sets: item.sets.map((set) => ({
+        id: set.id,
+        setNumber: set.set_number,
+        weightLb: Number(set.weight_lb),
+        reps: set.reps,
+        rpe: set.rpe === null ? null : Number(set.rpe),
+        isWarmup: set.is_warmup,
+        completedAt: set.completed_at,
+      })),
+    })),
+  }
+}
 
 export function createSupabaseWorkoutRepository(client: GymSupabaseClient): WorkoutRepository {
+  /** Workouts as trees, exercises by position and sets by set number. RLS limits rows to the user's own. */
+  function selectTrees() {
+    return client
+      .from('workouts')
+      .select(TREE)
+      .order('position', { referencedTable: 'workout_exercises', ascending: true })
+      .order('id', { referencedTable: 'workout_exercises', ascending: true })
+      .order('set_number', { referencedTable: 'workout_exercises.sets', ascending: true })
+  }
+
   return {
     async listFinished() {
       // RLS limits rows to the signed-in user's workouts.
@@ -13,6 +103,39 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
         .order('id', { ascending: true })
       if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
       return data.flatMap((row) => (row.ended_at === null ? [] : [{ splitDayId: row.split_day_id, endedAt: row.ended_at }]))
+    },
+
+    async getInProgress() {
+      const { data, error } = await selectTrees().is('ended_at', null).maybeSingle()
+      if (error) throw new Error(`Could not load the workout in progress: ${error.message}`)
+      return data === null ? null : toWorkout(data)
+    },
+
+    async get(workoutId) {
+      const { data, error } = await selectTrees().eq('id', workoutId).maybeSingle()
+      if (error?.code === INVALID_UUID_CODE) return null
+      if (error) throw new Error(`Could not load the workout: ${error.message}`)
+      return data === null ? null : toWorkout(data)
+    },
+
+    async start(splitDayId, startedAt) {
+      if (Number.isNaN(Date.parse(startedAt))) return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const { data, error } = await client.rpc('start_workout', { split_day_id: splitDayId, started_at: startedAt })
+      if (error?.code === UNIQUE_VIOLATION) return { ok: false, error: 'conflict' }
+      if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
+      return { ok: true, workoutId: data }
+    },
+
+    async discard(workoutId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Only an in-progress workout; its exercises and sets go with it (cascade).
+      const { data, error } = await client.from('workouts').delete().eq('id', workoutId).is('ended_at', null).select('id')
+      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+      if (error) return { ok: false, error: 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },
   }
 }

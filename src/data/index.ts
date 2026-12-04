@@ -33,7 +33,15 @@ export type {
   SplitWriteError,
   SplitWriteResult,
 } from './splitRepository.ts'
-export type { WorkoutRepository } from './workoutRepository.ts'
+export type {
+  StartWorkoutResult,
+  Workout,
+  WorkoutExercise,
+  WorkoutRepository,
+  WorkoutSet,
+  WorkoutWriteError,
+  WorkoutWriteResult,
+} from './workoutRepository.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY

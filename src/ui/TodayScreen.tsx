@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
-import type { Exercise, Split, SplitDay } from '../data/index.ts'
+import { useMemo, useState } from 'react'
+import type { Exercise, Split, SplitDay, WorkoutWriteError } from '../data/index.ts'
 import { todayPlan, type TodayPlan } from '../domain/index.ts'
 import type { FinishedWorkouts } from './useFinishedWorkouts.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
+import type { WorkoutInProgress } from './useWorkoutInProgress.ts'
+import { WorkoutScreen } from './WorkoutScreen.tsx'
 
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
@@ -14,17 +16,30 @@ export function TodayScreen({
   splits,
   finished,
   library,
+  workout,
   onOpenSplits,
 }: {
   splits: SplitsState
   finished: FinishedWorkouts
   library: ExerciseLibrary
+  workout: WorkoutInProgress
   onOpenSplits: () => void
 }) {
   function retry() {
     if (splits.status === 'error') splits.retry()
     if (finished.status === 'error') finished.retry()
+    if (workout.status === 'error') workout.retry()
   }
+
+  // A workout in progress replaces the Start state.
+  if (workout.status === 'ready' && workout.workout) {
+    return (
+      <div className="flex flex-col gap-4 p-4">
+        <WorkoutScreen workout={workout.workout} onDiscard={workout.discard} />
+      </div>
+    )
+  }
+  const start = workout.status === 'ready' ? workout.start : null
 
   // Splits are shared with the Splits tab, so edits there show here at once.
   const plan: Plan | null =
@@ -32,7 +47,7 @@ export function TodayScreen({
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      {splits.status === 'error' || finished.status === 'error' ? (
+      {splits.status === 'error' || finished.status === 'error' || workout.status === 'error' ? (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-red-400">
             Couldn't load your next split day. Check your connection and try again.
@@ -41,12 +56,18 @@ export function TodayScreen({
             Retry
           </button>
         </div>
-      ) : plan === null ? (
+      ) : plan === null || start === null ? (
         <p className="text-zinc-400">Loading…</p>
       ) : plan.kind === 'next' ? (
-        <NextSplitDay split={plan.split} day={plan.day} library={library} />
+        <>
+          <NextSplitDay split={plan.split} day={plan.day} library={library} />
+          <StartButtons day={plan.day} onStart={start} />
+        </>
       ) : (
-        <EmptyPlan plan={plan} onOpenSplits={onOpenSplits} />
+        <>
+          <EmptyPlan plan={plan} onOpenSplits={onOpenSplits} />
+          <StartButtons day={null} onStart={start} />
+        </>
       )}
     </div>
   )
@@ -109,5 +130,58 @@ function NextSplitDay({ split, day, library }: { split: Split; day: SplitDay; li
         </ul>
       )}
     </section>
+  )
+}
+
+const START_ERROR_TEXT: Record<WorkoutWriteError, string> = {
+  'invalid-input': "Couldn't start the workout.",
+  'not-found': 'That split day no longer exists.',
+  conflict: 'A workout is already in progress.',
+  'not-signed-in': 'You are signed out. Sign in again.',
+  unknown: "Couldn't start the workout. Check your connection and try again.",
+}
+
+/** "Start {split day}" when there is a next split day, and "Start empty workout" in every state. */
+function StartButtons({
+  day,
+  onStart,
+}: {
+  day: SplitDay | null
+  onStart: (splitDayId: string | null) => Promise<WorkoutWriteError | null>
+}) {
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<WorkoutWriteError | null>(null)
+
+  async function start(splitDayId: string | null) {
+    if (starting) return
+    setStarting(true)
+    setError(null)
+    // On success Today is replaced by the workout.
+    const failure = await onStart(splitDayId)
+    setStarting(false)
+    setError(failure)
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && (
+        <p role="alert" className="text-sm text-red-400">
+          {START_ERROR_TEXT[error]}
+        </p>
+      )}
+      {day && (
+        <button
+          type="button"
+          onClick={() => start(day.id)}
+          disabled={starting}
+          className={`${button} min-h-12 bg-emerald-600 text-base text-white`}
+        >
+          Start {day.name}
+        </button>
+      )}
+      <button type="button" onClick={() => start(null)} disabled={starting} className={`${button} bg-zinc-800`}>
+        Start empty workout
+      </button>
+    </div>
   )
 }

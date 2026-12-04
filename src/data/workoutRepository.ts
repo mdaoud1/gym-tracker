@@ -1,4 +1,53 @@
-import type { FinishedWorkoutRef } from '../domain/index.ts'
+import type { FinishedWorkoutRef, TimerState } from '../domain/index.ts'
+
+/** One logged set in a workout. Weights are pounds. */
+export type WorkoutSet = {
+  id: string
+  setNumber: number
+  weightLb: number
+  reps: number
+  rpe: number | null
+  isWarmup: boolean
+  completedAt: string
+}
+
+/** One exercise in a workout, with its sets by set number. */
+export type WorkoutExercise = {
+  id: string
+  exerciseId: string
+  exerciseName: string
+  exerciseArchived: boolean
+  isCompound: boolean
+  equipment: string | null
+  position: number
+  /** Copied from the split day when the workout started; null for exercises added later. */
+  targetSets: number | null
+  targetReps: number | null
+  sets: WorkoutSet[]
+}
+
+/** A workout with its exercises (by position) and their sets. */
+export type Workout = {
+  id: string
+  splitDayId: string | null
+  /** The split day's current name; null for an empty workout or a deleted split day. */
+  splitDayName: string | null
+  startedAt: string
+  /** null while in progress. */
+  endedAt: string | null
+  timer: TimerState
+  notes: string | null
+  exercises: WorkoutExercise[]
+}
+
+/**
+ * Why a workout write failed. `conflict`: a workout is already in progress. `not-found`: missing or not
+ * the signed-in user's.
+ */
+export type WorkoutWriteError = 'invalid-input' | 'not-found' | 'conflict' | 'not-signed-in' | 'unknown'
+
+export type StartWorkoutResult = { ok: true; workoutId: string } | { ok: false; error: WorkoutWriteError }
+export type WorkoutWriteResult = { ok: true } | { ok: false; error: WorkoutWriteError }
 
 export type WorkoutRepository = {
   /**
@@ -6,4 +55,16 @@ export type WorkoutRepository = {
    * In-progress workouts are left out. Throws when they can't be loaded.
    */
   listFinished(): Promise<FinishedWorkoutRef[]>
+  /** The signed-in user's in-progress workout, or null. Throws when it can't be loaded. */
+  getInProgress(): Promise<Workout | null>
+  /** One of the signed-in user's workouts, or null when missing. Throws when it can't be loaded. */
+  get(workoutId: string): Promise<Workout | null>
+  /**
+   * Starts a workout at `startedAt` (the client's clock) in the Active phase with zero totals. With a split
+   * day, copies its exercises in order with their targets. `conflict` when one is already in progress;
+   * `not-found` when the split day isn't the user's.
+   */
+  start(splitDayId: string | null, startedAt: string): Promise<StartWorkoutResult>
+  /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
+  discard(workoutId: string): Promise<WorkoutWriteResult>
 }

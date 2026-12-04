@@ -12,6 +12,7 @@ import { TodayScreen } from './TodayScreen.tsx'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
 import { useSplits } from './useSplits.ts'
+import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
 
 type Tab = 'today' | 'exercises' | 'splits'
 
@@ -41,6 +42,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
   const finished = useFinishedWorkouts(workoutRepository)
+  const workout = useWorkoutInProgress(workoutRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -55,6 +57,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             splits={splits}
             finished={finished}
             library={library}
+            workout={workout}
             onOpenSplits={() => setTab('splits')}
           />
         </section>
