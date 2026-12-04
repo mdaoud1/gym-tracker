@@ -25,3 +25,7 @@ export type {
   WeightStepDirection,
 } from './types.ts'
 export { prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export type { Equipment, Muscle } from './exerciseVocabulary.ts'
+export { EQUIPMENT, MUSCLES } from './exerciseVocabulary.ts'
+export type { SearchableExercise } from './types.ts'
+export { searchExercises } from './exerciseSearch.ts'
