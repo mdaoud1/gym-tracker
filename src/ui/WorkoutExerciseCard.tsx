@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { EditSetResult, LogSetResult, WorkoutExercise } from '../data/index.ts'
+import type { EditSetResult, LogSetResult, WorkoutExercise, WriteTarget } from '../data/index.ts'
 import {
   prefillSet,
   type LastTime,
@@ -11,6 +11,7 @@ import {
 } from '../domain/index.ts'
 import { SetEditor } from './SetEditor.tsx'
 import { failureText, setInputClass as input, toNumber } from './setInputShared.ts'
+import { NotSavedMarker } from './saveStatus.tsx'
 import { iconButton } from './splitShared.tsx'
 
 /** The Last time and Heaviest ever lines of an exercise. */
@@ -79,6 +80,8 @@ export function WorkoutExerciseCard({
   onLogSet,
   onEditSet,
   onDeleteSet,
+  isNotSaved,
+  onRetryNow,
   isFirst,
   isLast,
   onMove,
@@ -90,6 +93,9 @@ export function WorkoutExerciseCard({
   onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
   onEditSet: (setId: string, input: SetInput) => EditSetResult
   onDeleteSet: (setId: string) => void
+  /** Whether an item's write keeps failing (shows the "not saved" marker). */
+  isNotSaved: (target: WriteTarget) => boolean
+  onRetryNow: () => void
   isFirst: boolean
   isLast: boolean
   onMove: (offset: -1 | 1) => void
@@ -159,6 +165,7 @@ export function WorkoutExerciseCard({
         {item.exerciseArchived && (
           <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
         )}
+        {isNotSaved({ kind: 'exercise', id: item.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
         <button
           type="button"
           aria-label={`Move ${item.exerciseName} up`}
@@ -229,12 +236,12 @@ export function WorkoutExerciseCard({
                 />
               </li>
             ) : (
-              <li key={set.id}>
+              <li key={set.id} className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-label={`Edit set ${set.setNumber}`}
                   onClick={() => setEditingSetId(set.id)}
-                  className={`flex min-h-9 w-full items-center gap-3 rounded text-left text-sm tabular-nums active:bg-zinc-800 ${
+                  className={`flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded text-left text-sm tabular-nums active:bg-zinc-800 ${
                     set.isWarmup ? 'text-zinc-500' : ''
                   }`}
                 >
@@ -245,6 +252,7 @@ export function WorkoutExerciseCard({
                   {set.rpe !== null && <span>RPE {set.rpe}</span>}
                   {set.isWarmup && <span className="text-xs">Warm-up</span>}
                 </button>
+                {isNotSaved({ kind: 'set', id: set.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
               </li>
             ),
           )}

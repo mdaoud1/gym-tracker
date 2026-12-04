@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import type { Workout, WorkoutRepository, WorkoutWriteError } from '../data/index.ts'
+import { isNotSaved, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
 import type { Exercise } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import { heaviestEver, historyWithViewedWorkout, lastTime } from '../domain/index.ts'
+import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard, type ExerciseHistoryLines } from './WorkoutExerciseCard.tsx'
@@ -48,8 +49,15 @@ export function WorkoutScreen({
   }
   return (
     <section className="flex flex-col gap-3">
+      {state.hasUnsaved && <UnsavedBanner />}
+      {state.rejection && <RejectionAlert rejection={state.rejection} onDismiss={session.dismissRejection} />}
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
       <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
+      {isNotSaved(state, { kind: 'timer' }) && (
+        <div className="flex justify-end">
+          <NotSavedMarker onRetryNow={session.retryNow} />
+        </div>
+      )}
       {history.status === 'error' && (
         <p role="alert" className="text-sm text-red-400">
           Couldn't load Last time and Heaviest ever.{' '}
@@ -70,6 +78,8 @@ export function WorkoutScreen({
               onLogSet={(input) => session.logSet(item.id, input)}
               onEditSet={(setId, input) => session.editSet(setId, input)}
               onDeleteSet={(setId) => session.deleteSet(setId)}
+              isNotSaved={(target) => isNotSaved(state, target)}
+              onRetryNow={session.retryNow}
               isFirst={index === 0}
               isLast={index === workout.exercises.length - 1}
               onMove={(offset) => session.moveExercise(item.id, offset)}
