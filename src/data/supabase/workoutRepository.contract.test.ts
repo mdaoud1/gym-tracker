@@ -295,6 +295,48 @@ describe('WorkoutRepository', () => {
     ])
   })
 
+  it('logSet stores a set under its client id; logging the same id again succeeds without a duplicate', async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const set = {
+      id: crypto.randomUUID(),
+      workoutExerciseId,
+      setNumber: 1,
+      weightLb: 137.5,
+      reps: 8,
+      rpe: 8.5,
+      isWarmup: true,
+      completedAt: '2026-05-01T17:05:00+00:00',
+    }
+
+    expect(await aRepo.logSet(set)).toEqual({ ok: true })
+    expect(await aRepo.logSet(set)).toEqual({ ok: true })
+
+    const tree = await aRepo.get(workoutId)
+    expect(tree?.exercises[0]?.sets).toEqual([
+      { id: set.id, setNumber: 1, weightLb: 137.5, reps: 8, rpe: 8.5, isWarmup: true, completedAt: set.completedAt },
+    ])
+  })
+
+  it("logSet refuses invalid input and B's logging into A's workout", async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const base = {
+      workoutExerciseId,
+      setNumber: 1,
+      weightLb: 100,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+      completedAt: '2026-05-01T17:05:00+00:00',
+    }
+
+    expect(await aRepo.logSet({ ...base, id: crypto.randomUUID(), reps: 0 })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect(await bRepo.logSet({ ...base, id: crypto.randomUUID() })).toEqual({ ok: false, error: 'not-found' })
+    expect((await aRepo.get(workoutId))?.exercises[0]?.sets).toEqual([])
+  })
+
   it("B can't read or discard A's workout; discard removes A's workout with its exercises and sets", async () => {
     const { workoutId, workoutExerciseId } = await startWithOneExercise()
     await insertSets(workoutExerciseId, 2)

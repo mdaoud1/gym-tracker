@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Exercise, Split, SplitDay, WorkoutWriteError } from '../data/index.ts'
+import { workoutRepository, type Exercise, type Split, type SplitDay, type WorkoutWriteError } from '../data/index.ts'
 import { todayPlan, type TodayPlan } from '../domain/index.ts'
 import type { FinishedWorkouts } from './useFinishedWorkouts.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
@@ -35,7 +35,12 @@ export function TodayScreen({
   if (workout.status === 'ready' && workout.workout) {
     return (
       <div className="flex flex-col gap-4 p-4">
-        <WorkoutScreen workout={workout.workout} onDiscard={workout.discard} />
+        <WorkoutScreen
+          key={workout.workout.id}
+          workout={workout.workout}
+          repository={workoutRepository}
+          onDiscard={workout.discard}
+        />
       </div>
     )
   }

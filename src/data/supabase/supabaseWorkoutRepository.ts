@@ -1,7 +1,7 @@
-import type { TimerPhase } from '../../domain/index.ts'
+import { validateSetInput, type TimerPhase } from '../../domain/index.ts'
 import type { Workout, WorkoutRepository } from '../workoutRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
-import { INVALID_UUID_CODE, signedInUserId } from './repositoryHelpers.ts'
+import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
 
 const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started_at, active_seconds, rest_seconds, notes,
   split_days (name),
@@ -13,6 +13,8 @@ const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started
 const UNIQUE_VIOLATION = '23505'
 // start_workout raises no_data_found (P0002) for a split day that isn't the caller's.
 const NOT_FOUND_CODES = new Set(['P0002', INVALID_UUID_CODE])
+// Logging a set: RLS refuses a workout exercise that isn't the user's (42501); a missing one fails the foreign key (23503).
+const SET_PARENT_NOT_FOUND_CODES = new Set(['42501', '23503', INVALID_UUID_CODE])
 
 type WorkoutRow = {
   id: string
@@ -130,6 +132,29 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (error?.code === UNIQUE_VIOLATION) return { ok: false, error: 'conflict' }
       if (error) return { ok: false, error: NOT_FOUND_CODES.has(error.code) ? 'not-found' : 'unknown' }
       return { ok: true, workoutId: data }
+    },
+
+    async logSet(set) {
+      if (!validateSetInput(set).ok || !Number.isInteger(set.setNumber) || set.setNumber < 1) {
+        return { ok: false, error: 'invalid-input' }
+      }
+      if (Number.isNaN(Date.parse(set.completedAt))) return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const { error } = await client.from('sets').insert({
+        id: set.id,
+        workout_exercise_id: set.workoutExerciseId,
+        set_number: set.setNumber,
+        weight_lb: set.weightLb,
+        reps: set.reps,
+        rpe: set.rpe,
+        is_warmup: set.isWarmup,
+        completed_at: set.completedAt,
+      })
+      if (!error) return { ok: true }
+      // A retry of an insert that already reached the server: the set is stored.
+      if (error.code === UNIQUE_VIOLATION && error.message.includes('sets_pkey')) return { ok: true }
+      return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
     },
 
     async discard(workoutId) {

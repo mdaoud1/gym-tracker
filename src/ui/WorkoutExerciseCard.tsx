@@ -1,0 +1,226 @@
+import { useState } from 'react'
+import type { LogSetResult, WorkoutExercise } from '../data/index.ts'
+import {
+  prefillSet,
+  stepWeight,
+  type SetInputFailure,
+  type SetInputField,
+  type SetInputFailureReason,
+} from '../domain/index.ts'
+import { iconButton } from './splitShared.tsx'
+
+/** The entry row's fields as typed. */
+type Draft = { weight: string; reps: string; rpe: string; isWarmup: boolean }
+
+const FAILURE_TEXT: Record<SetInputField, Partial<Record<SetInputFailureReason, string>>> = {
+  weight: {
+    outOfRange: 'Enter 0–9999.99 lb',
+    tooManyDecimals: 'Up to 2 decimals',
+  },
+  reps: { outOfRange: 'At least 1 rep', notWholeNumber: 'Whole reps only' },
+  rpe: { outOfRange: 'RPE 1–10', notHalfStep: 'Half steps only' },
+}
+
+const input =
+  'min-h-11 w-full min-w-0 rounded-lg bg-zinc-950 text-center text-base font-semibold ring-1 ring-zinc-800 outline-none focus:ring-emerald-500 aria-invalid:ring-red-500'
+
+/** "per dumbbell" / "added load": how the weight is logged for this equipment. */
+function weightHint(equipment: string | null): string | null {
+  if (equipment === 'dumbbell') return 'per dumbbell'
+  if (equipment === 'body only') return 'added load'
+  return null
+}
+
+/** Empty or unparseable text becomes NaN, which validation refuses. */
+function toNumber(text: string): number {
+  return text.trim() === '' ? Number.NaN : Number(text.replace(',', '.'))
+}
+
+/** One exercise of the open workout: header, target hint, logged sets and the set entry row. */
+export function WorkoutExerciseCard({
+  item,
+  onLogSet,
+}: {
+  item: WorkoutExercise
+  onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
+}) {
+  // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [failures, setFailures] = useState<SetInputFailure[]>([])
+
+  const prefill = prefillSet({
+    currentSets: item.sets,
+    lastTime: null,
+    targetReps: item.targetReps,
+  })
+  const shown: Draft = draft ?? {
+    weight: prefill.weightLb === null ? '' : String(prefill.weightLb),
+    reps: prefill.reps === null ? '' : String(prefill.reps),
+    rpe: '',
+    isWarmup: prefill.isWarmup,
+  }
+  const workingSets = item.sets.filter((set) => !set.isWarmup).length
+  const hint = weightHint(item.equipment)
+
+  function change(fields: Partial<Draft>) {
+    setDraft({ ...shown, ...fields })
+    // Editing a field clears its error; Draft keys match the validation field names.
+    setFailures(failures.filter((failure) => !(failure.field in fields)))
+  }
+
+  function step(direction: 'up' | 'down') {
+    const current = toNumber(shown.weight)
+    change({
+      weight: String(stepWeight(Number.isNaN(current) ? 0 : current, direction)),
+    })
+  }
+
+  function log() {
+    const result = onLogSet({
+      weightLb: toNumber(shown.weight),
+      reps: toNumber(shown.reps),
+      rpe: shown.rpe.trim() === '' ? null : toNumber(shown.rpe),
+      isWarmup: shown.isWarmup,
+    })
+    if (result.ok) {
+      setDraft(null)
+      setFailures([])
+    } else {
+      setFailures(result.failures)
+    }
+  }
+
+  const failureFor = (field: SetInputField) => {
+    const failure = failures.find((candidate) => candidate.field === field)
+    return failure ? (FAILURE_TEXT[field][failure.reason] ?? 'Invalid') : null
+  }
+  const weightError = failureFor('weight')
+  const repsError = failureFor('reps')
+  const rpeError = failureFor('rpe')
+
+  return (
+    <li className="flex flex-col gap-3 rounded-lg bg-zinc-900 p-3 ring-1 ring-zinc-800">
+      <div className="flex items-center gap-2">
+        <p className={`min-w-0 flex-1 truncate font-medium ${item.exerciseArchived ? 'text-zinc-400' : ''}`}>
+          {item.exerciseName}
+        </p>
+        {item.exerciseArchived && (
+          <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
+        )}
+      </div>
+      {item.targetSets !== null && item.targetReps !== null && (
+        <p className="text-sm text-zinc-400 tabular-nums">
+          Target {item.targetSets} × {item.targetReps} · {workingSets} / {item.targetSets} sets
+        </p>
+      )}
+
+      {item.sets.length > 0 && (
+        <ol className="flex flex-col gap-1">
+          {item.sets.map((set) => (
+            <li
+              key={set.id}
+              className={`flex items-center gap-3 text-sm tabular-nums ${set.isWarmup ? 'text-zinc-500' : ''}`}
+            >
+              <span className="w-5 text-right text-zinc-500">{set.setNumber}</span>
+              <span className="font-semibold">
+                {set.weightLb} lb × {set.reps}
+              </span>
+              {set.rpe !== null && <span>RPE {set.rpe}</span>}
+              {set.isWarmup && <span className="text-xs">Warm-up</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-[auto_1fr_auto] items-end gap-1">
+          <button
+            type="button"
+            aria-label={`5 lb less for ${item.exerciseName}`}
+            onClick={() => step('down')}
+            className={iconButton}
+          >
+            −
+          </button>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-semibold text-zinc-400">
+              Weight (lb)
+              {hint && <span className="font-normal"> · {hint}</span>}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="done"
+              aria-invalid={weightError !== null}
+              value={shown.weight}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => change({ weight: event.target.value })}
+              className={input}
+            />
+          </label>
+          <button
+            type="button"
+            aria-label={`5 lb more for ${item.exerciseName}`}
+            onClick={() => step('up')}
+            className={iconButton}
+          >
+            +
+          </button>
+        </div>
+        {weightError && <p className="text-xs text-red-400">{weightError}</p>}
+
+        <div className="grid grid-cols-3 items-end gap-2">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-semibold text-zinc-400">Reps</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              enterKeyHint="done"
+              aria-invalid={repsError !== null}
+              value={shown.reps}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => change({ reps: event.target.value })}
+              className={input}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-semibold text-zinc-400">RPE</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="done"
+              placeholder="–"
+              aria-invalid={rpeError !== null}
+              value={shown.rpe}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => change({ rpe: event.target.value })}
+              className={input}
+            />
+          </label>
+          <button
+            type="button"
+            aria-pressed={shown.isWarmup}
+            onClick={() => change({ isWarmup: !shown.isWarmup })}
+            className={`min-h-11 rounded-lg px-2 text-sm font-semibold ${
+              shown.isWarmup ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400'
+            }`}
+          >
+            Warm-up
+          </button>
+        </div>
+        {(repsError || rpeError) && (
+          <p className="text-xs text-red-400">{[repsError, rpeError].filter(Boolean).join(' · ')}</p>
+        )}
+
+        <button
+          type="button"
+          onClick={log}
+          className="min-h-12 rounded-lg bg-emerald-500 px-5 font-semibold text-zinc-950"
+        >
+          Log set
+        </button>
+      </div>
+    </li>
+  )
+}

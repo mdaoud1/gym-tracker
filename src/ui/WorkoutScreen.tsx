@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import type { Workout, WorkoutWriteError } from '../data/index.ts'
+import type { Workout, WorkoutRepository, WorkoutWriteError } from '../data/index.ts'
+import { useWorkoutSession } from './useWorkoutSession.ts'
+import { WorkoutExerciseCard } from './WorkoutExerciseCard.tsx'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   'invalid-input': "Couldn't discard the workout.",
@@ -9,35 +11,30 @@ const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   unknown: "Couldn't discard the workout. Check your connection and try again.",
 }
 
-/** The open workout: its exercises (with archived marker and target hint) and Discard. */
+/**
+ * The open workout: its exercises with set logging, and Discard. Render with `key={workout.id}`: the
+ * workout session is created from the first `workout` passed.
+ */
 export function WorkoutScreen({
-  workout,
+  workout: loaded,
+  repository,
   onDiscard,
 }: {
   workout: Workout
+  repository: WorkoutRepository
   onDiscard: () => Promise<WorkoutWriteError | null>
 }) {
+  const { session, state } = useWorkoutSession(repository, loaded)
+  const { workout } = state
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
       {workout.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {workout.exercises.map((item) => (
-            <li key={item.id} className="flex items-center gap-2 rounded-lg bg-zinc-900 p-3 ring-1 ring-zinc-800">
-              <p className={`min-w-0 flex-1 truncate font-medium ${item.exerciseArchived ? 'text-zinc-400' : ''}`}>
-                {item.exerciseName}
-              </p>
-              {item.exerciseArchived && (
-                <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
-              )}
-              {item.targetSets !== null && item.targetReps !== null && (
-                <span className="shrink-0 text-sm text-zinc-400 tabular-nums">
-                  Target {item.targetSets} × {item.targetReps}
-                </span>
-              )}
-            </li>
+            <WorkoutExerciseCard key={item.id} item={item} onLogSet={(input) => session.logSet(item.id, input)} />
           ))}
         </ul>
       )}

@@ -1,0 +1,273 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createWorkoutSession, type WorkoutSessionDeps } from './workoutSession.ts'
+import type { NewWorkoutSet, Workout, WorkoutRepository, WorkoutWriteResult } from './workoutRepository.ts'
+
+const NOW = '2026-05-01T17:10:00.000Z'
+
+function workout(overrides: Partial<Workout> = {}): Workout {
+  return {
+    id: 'w1',
+    splitDayId: null,
+    splitDayName: null,
+    startedAt: '2026-05-01T17:00:00.000Z',
+    endedAt: null,
+    timer: {
+      phase: 'active',
+      phaseStartedAt: '2026-05-01T17:00:00.000Z',
+      activeSeconds: 0,
+      restSeconds: 0,
+    },
+    notes: null,
+    exercises: [
+      {
+        id: 'we-bench',
+        exerciseId: 'bench',
+        exerciseName: 'Bench Press',
+        exerciseArchived: false,
+        isCompound: true,
+        equipment: 'barbell',
+        position: 0,
+        targetSets: 3,
+        targetReps: 5,
+        sets: [],
+      },
+      {
+        id: 'we-fly',
+        exerciseId: 'fly',
+        exerciseName: 'Cable Fly',
+        exerciseArchived: false,
+        isCompound: false,
+        equipment: 'cable',
+        position: 1,
+        targetSets: null,
+        targetReps: null,
+        sets: [],
+      },
+    ],
+    ...overrides,
+  }
+}
+
+/**
+ * An in-memory repository whose writes stay pending until the test settles them, so a test can see
+ * which write is in flight. Only the writes the session uses are implemented.
+ */
+function fakeRepository() {
+  const calls: {
+    kind: 'logSet'
+    set: NewWorkoutSet
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
+  const unused = () => Promise.reject(new Error('not used by the session'))
+  const repository: WorkoutRepository = {
+    listFinished: unused,
+    getInProgress: unused,
+    get: unused,
+    start: unused,
+    discard: unused,
+    logSet: (set) => new Promise((resolve) => calls.push({ kind: 'logSet', set, settle: resolve })),
+  }
+  return { repository, calls }
+}
+
+function setup(initial: Workout = workout()) {
+  const fake = fakeRepository()
+  let id = 0
+  const deps: WorkoutSessionDeps = {
+    repository: fake.repository,
+    now: () => new Date(NOW),
+    scheduler: {
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    },
+    newId: () => `id-${++id}`,
+  }
+  const session = createWorkoutSession(initial, deps)
+  return { session, calls: fake.calls }
+}
+
+/** Lets queued promise callbacks run. */
+async function flush() {
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('Workout session: logging sets', () => {
+  it('shows a logged set at once, numbered after the sets already there, logged now', () => {
+    const { session } = setup()
+
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: true,
+    })
+    session.logSet('we-bench', {
+      weightLb: 185,
+      reps: 5,
+      rpe: 8,
+      isWarmup: false,
+    })
+
+    expect(session.getState().workout.exercises[0]?.sets).toEqual([
+      {
+        id: 'id-1',
+        setNumber: 1,
+        weightLb: 135,
+        reps: 5,
+        rpe: null,
+        isWarmup: true,
+        completedAt: NOW,
+      },
+      {
+        id: 'id-2',
+        setNumber: 2,
+        weightLb: 185,
+        reps: 5,
+        rpe: 8,
+        isWarmup: false,
+        completedAt: NOW,
+      },
+    ])
+    expect(session.getState().workout.exercises[1]?.sets).toEqual([])
+  })
+
+  it('saves logged sets one at a time, in the order they were logged', async () => {
+    const { session, calls } = setup()
+
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+    })
+    session.logSet('we-fly', {
+      weightLb: 30,
+      reps: 12,
+      rpe: null,
+      isWarmup: false,
+    })
+    session.logSet('we-bench', {
+      weightLb: 185,
+      reps: 3,
+      rpe: 9.5,
+      isWarmup: false,
+    })
+    await flush()
+
+    expect(calls.map((call) => call.set.id)).toEqual(['id-1'])
+    expect(calls[0]?.set).toEqual({
+      id: 'id-1',
+      workoutExerciseId: 'we-bench',
+      setNumber: 1,
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+      completedAt: NOW,
+    })
+
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(calls.map((call) => call.set.id)).toEqual(['id-1', 'id-2'])
+
+    calls[1]?.settle({ ok: true })
+    await flush()
+    expect(calls.map((call) => [call.set.id, call.set.workoutExerciseId, call.set.setNumber])).toEqual([
+      ['id-1', 'we-bench', 1],
+      ['id-2', 'we-fly', 1],
+      ['id-3', 'we-bench', 2],
+    ])
+  })
+
+  it('refuses invalid input without showing or saving anything; 0 lb is valid', async () => {
+    const { session, calls } = setup()
+
+    const result = session.logSet('we-bench', {
+      weightLb: -5,
+      reps: 0,
+      rpe: 7.3,
+      isWarmup: false,
+    })
+    const bodyweight = session.logSet('we-bench', {
+      weightLb: 0,
+      reps: 10,
+      rpe: null,
+      isWarmup: false,
+    })
+    await flush()
+
+    expect(result).toEqual({
+      ok: false,
+      failures: [
+        { field: 'weight', reason: 'outOfRange' },
+        { field: 'reps', reason: 'outOfRange' },
+        { field: 'rpe', reason: 'notHalfStep' },
+      ],
+    })
+    expect(bodyweight).toEqual({ ok: true, setId: 'id-1' })
+    expect(session.getState().workout.exercises[0]?.sets.map((set) => set.weightLb)).toEqual([0])
+    expect(calls.map((call) => call.set.id)).toEqual(['id-1'])
+  })
+
+  it('notifies subscribers of each change until they unsubscribe', async () => {
+    const { session, calls } = setup()
+    const seen: number[] = []
+    const unsubscribe = session.subscribe(() => seen.push(session.getState().workout.exercises[0]?.sets.length ?? -1))
+
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+    })
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.at(-1)).toBe(1)
+
+    unsubscribe()
+    const before = seen.length
+    await flush()
+    calls[0]?.settle({ ok: true })
+    await flush()
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+    })
+    expect(seen.length).toBe(before)
+  })
+
+  it('reports whether writes are pending until the queue is empty', async () => {
+    const { session, calls } = setup()
+    expect(session.getState().pendingWrites).toBe(0)
+
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+    })
+    session.logSet('we-bench', {
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+    })
+    expect(session.getState().pendingWrites).toBe(2)
+
+    await flush()
+    calls[0]?.settle({ ok: true })
+    await flush()
+    calls[1]?.settle({ ok: true })
+    await flush()
+    expect(session.getState().pendingWrites).toBe(0)
+  })
+})

@@ -34,6 +34,7 @@ export type {
   SplitWriteResult,
 } from './splitRepository.ts'
 export type {
+  NewWorkoutSet,
   StartWorkoutResult,
   Workout,
   WorkoutExercise,
@@ -42,6 +43,16 @@ export type {
   WorkoutWriteError,
   WorkoutWriteResult,
 } from './workoutRepository.ts'
+
+export type {
+  LogSetResult,
+  Scheduler,
+  WorkoutSession,
+  WorkoutSessionDeps,
+  WorkoutSessionState,
+  WriteTarget,
+} from './workoutSession.ts'
+export { createWorkoutSession } from './workoutSession.ts'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY

@@ -11,6 +11,9 @@ export type WorkoutSet = {
   completedAt: string
 }
 
+/** A set to insert: a logged set plus the workout exercise it belongs to. The id is client-generated. */
+export type NewWorkoutSet = WorkoutSet & { workoutExerciseId: string }
+
 /** One exercise in a workout, with its sets by set number. */
 export type WorkoutExercise = {
   id: string
@@ -65,6 +68,12 @@ export type WorkoutRepository = {
    * `not-found` when the split day isn't the user's.
    */
   start(splitDayId: string | null, startedAt: string): Promise<StartWorkoutResult>
+  /**
+   * Inserts a set under its client-generated id. Retry-safe: when a set with that id already exists, the
+   * earlier attempt reached the server and this counts as success. `invalid-input` for values the database
+   * refuses (see `validateSetInput`); `not-found` when the workout exercise isn't the user's.
+   */
+  logSet(set: NewWorkoutSet): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
 }

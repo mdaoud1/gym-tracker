@@ -1,0 +1,144 @@
+// The open workout's session: framework-free, used by the UI through `useWorkoutSession`.
+//
+// Interface
+// - `getState()` returns an immutable snapshot (`WorkoutSessionState`); a new object after every change,
+//   so it plugs straight into React's `useSyncExternalStore`. `subscribe(listener)` is called after each
+//   change and returns an unsubscribe function.
+// - Operations (`logSet`, …) validate, apply the change to the snapshot at once (optimistic), then enqueue
+//   the matching repository write. They never wait for the network.
+// - Writes run through one serial queue per session, one at a time in the order made, so a later write
+//   (e.g. deleting a set) never overtakes an earlier one it depends on (inserting it). Every write carries
+//   a `WriteTarget` naming the item it saves, for per-item save status.
+// - Dependencies are injected: `now` (the one clock for every timestamp), `scheduler` (timers, for retry
+//   backoff), `newId` (client-generated UUIDs make every insert safely retryable) and the repository.
+//
+// Extending (later tickets): add an operation that updates the snapshot with `setWorkout` and calls
+// `enqueue(target, write)`. Retries, "not saved" markers, rollback and draining before finish belong in
+// the queue (`runQueue`), not in the operations.
+//
+// Current limits: a failed write is dropped (no retry, no rollback). Nothing is persisted locally.
+import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import type {
+  Workout,
+  WorkoutExercise,
+  WorkoutRepository,
+  WorkoutSet,
+  WorkoutWriteResult,
+} from './workoutRepository.ts'
+
+/** Timers, injected so tests control time. */
+export type Scheduler = {
+  setTimeout(fn: () => void, ms: number): unknown
+  clearTimeout(handle: unknown): void
+}
+
+export type WorkoutSessionDeps = {
+  repository: WorkoutRepository
+  /** The device clock: the source of every timestamp the session writes. */
+  now: () => Date
+  scheduler: Scheduler
+  /** A new UUID for client-created rows. */
+  newId: () => string
+}
+
+/** The item a queued write saves. Later tickets add exercises, the timer and notes. */
+export type WriteTarget = { kind: 'set'; id: string }
+
+export type WorkoutSessionState = {
+  /** The workout as the user sees it, including changes not saved yet. */
+  workout: Workout
+  /** Writes queued or in flight. */
+  pendingWrites: number
+}
+
+/** `ok: false` lists the invalid fields; nothing was changed or queued. */
+export type LogSetResult = { ok: true; setId: string } | { ok: false; failures: SetInputFailure[] }
+
+export type WorkoutSession = {
+  getState(): WorkoutSessionState
+  /** Calls `listener` after every state change. Returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void
+  /** Logs a set on a workout exercise of this workout: numbered after its sets, completed now. */
+  logSet(workoutExerciseId: string, input: SetInput): LogSetResult
+}
+
+type QueuedWrite = {
+  target: WriteTarget
+  run: () => Promise<WorkoutWriteResult>
+}
+
+export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps): WorkoutSession {
+  let state: WorkoutSessionState = { workout: initial, pendingWrites: 0 }
+  const listeners = new Set<() => void>()
+  const queue: QueuedWrite[] = []
+  let queueRunning = false
+
+  function setState(next: WorkoutSessionState) {
+    state = next
+    for (const listener of listeners) listener()
+  }
+
+  function setWorkout(workout: Workout) {
+    setState({ ...state, workout })
+  }
+
+  function updateExercise(workoutExerciseId: string, change: (item: WorkoutExercise) => WorkoutExercise) {
+    const exercises = state.workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item))
+    setWorkout({ ...state.workout, exercises })
+  }
+
+  function enqueue(target: WriteTarget, run: () => Promise<WorkoutWriteResult>) {
+    queue.push({ target, run })
+    setState({ ...state, pendingWrites: queue.length })
+    void runQueue()
+  }
+
+  /** Runs queued writes one at a time, oldest first. */
+  async function runQueue() {
+    if (queueRunning) return
+    queueRunning = true
+    while (queue.length > 0) {
+      const write = queue[0] as QueuedWrite
+      try {
+        await write.run()
+      } catch {
+        // Dropped for now: retries and the "not saved" marker come with ticket 04.
+      }
+      queue.shift()
+      setState({ ...state, pendingWrites: queue.length })
+    }
+    queueRunning = false
+  }
+
+  return {
+    getState: () => state,
+
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+
+    logSet(workoutExerciseId, input) {
+      const validation = validateSetInput(input)
+      if (!validation.ok) return validation
+      const item = state.workout.exercises.find((candidate) => candidate.id === workoutExerciseId)
+      if (!item) throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
+
+      const set: WorkoutSet = {
+        id: deps.newId(),
+        setNumber: nextSetNumber(item.sets),
+        weightLb: input.weightLb,
+        reps: input.reps,
+        rpe: input.rpe,
+        isWarmup: input.isWarmup,
+        completedAt: deps.now().toISOString(),
+      }
+      updateExercise(workoutExerciseId, (current) => ({
+        ...current,
+        sets: [...current.sets, set],
+      }))
+      enqueue({ kind: 'set', id: set.id }, () => deps.repository.logSet({ ...set, workoutExerciseId }))
+      return { ok: true, setId: set.id }
+    },
+  }
+}
