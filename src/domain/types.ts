@@ -152,3 +152,13 @@ export type SetPrefillSource = {
   /** The split day's target reps for this exercise, if the workout came from a split day. */
   targetReps: number | null
 }
+
+/** What exercise search looks at. The data layer's exercise has these fields and more. */
+export type SearchableExercise = {
+  id: string
+  name: string
+  /** Values from `MUSCLES`. */
+  primaryMuscles: readonly string[]
+  /** When a custom exercise was archived; null if active. Archived exercises never match. */
+  archivedAt: string | null
+}

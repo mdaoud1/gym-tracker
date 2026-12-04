@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { exerciseRepository, splitRepository, type AuthRepository, type AuthSession } from '../data/index.ts'
-import { ExercisesScreen } from './ExercisesScreen.tsx'
+import { ExercisesTab } from './ExercisesTab.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
@@ -28,7 +28,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <TodayScreen session={session} auth={auth} />
         </section>
         <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <ExercisesScreen library={library} />
+          <ExercisesTab library={library} />
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <SplitsScreen splits={splits} />
