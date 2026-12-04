@@ -23,10 +23,15 @@
 // `enqueue(target, write, rollback)`. Retries, markers and rollback come from the queue (`runQueue`);
 // draining before finish belongs there too, not in the operations.
 //
+// - Finish: `finish()` retries a failing write at once, then waits for the queue to drain. If a write fails
+//   again meanwhile it refuses (`unsaved`) and the workout stays in progress. Otherwise it closes the open
+//   phase with `finishTimer` and calls `repository.finish` directly (not queued, so a failure is reported
+//   instead of retried in the background), using one `now` for the end time and the totals.
+//
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
 import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import { moveItem, nextPosition } from '../domain/index.ts'
-import { toggleTimer } from '../domain/index.ts'
+import { finishTimer, toggleTimer } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
@@ -54,8 +59,12 @@ export type WorkoutSessionDeps = {
 /** A library exercise to add to the workout: what the exercise card shows before the write is saved. */
 export type ExerciseToAdd = { id: string; name: string; isCompound: boolean; equipment: string | null }
 
-/** The item a queued write saves. Later tickets add notes. */
-export type WriteTarget = { kind: 'set'; id: string } | { kind: 'exercise'; id: string } | { kind: 'timer' }
+/** The item a queued write saves. */
+export type WriteTarget =
+  | { kind: 'set'; id: string }
+  | { kind: 'exercise'; id: string }
+  | { kind: 'timer' }
+  | { kind: 'notes' }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -75,6 +84,12 @@ export type WorkoutSessionState = {
 
 /** `ok: false` lists the invalid fields; nothing was changed or queued. */
 export type LogSetResult = { ok: true; setId: string } | { ok: false; failures: SetInputFailure[] }
+
+/**
+ * `unsaved`: writes (or the finish itself) keep failing, e.g. no signal; `rejected`: the server refused
+ * to finish. Either way the workout is still in progress.
+ */
+export type FinishResult = { ok: true } | { ok: false; reason: 'unsaved' | 'rejected' }
 
 export type WorkoutSession = {
   getState(): WorkoutSessionState
@@ -100,6 +115,13 @@ export type WorkoutSession = {
   moveExercise(workoutExerciseId: string, offset: -1 | 1): boolean
   /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
   toggleTimer(): void
+  /** Sets the workout's notes (blank = none) and saves them; does nothing when they're unchanged. */
+  saveNotes(notes: string): void
+  /**
+   * Drains the queue, then ends the workout now with the final timer totals. Refuses, leaving the workout
+   * in progress, while writes keep failing. The UI blocks other changes until it settles.
+   */
+  finish(): Promise<FinishResult>
 }
 
 const FIRST_RETRY_MS = 1000
@@ -153,6 +175,14 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
   let backoffStep = 0
   // The backoff wait in progress, if any: its timer and how to end it early.
   let pendingRetry: { handle: unknown; wake: () => void } | null = null
+  // Waiting for the queue to drain (finish): told 'drained' when it empties, 'failing' when a write fails.
+  let drainWaiters: ((outcome: 'drained' | 'failing') => void)[] = []
+
+  function notifyDrainWaiters(outcome: 'drained' | 'failing') {
+    const waiters = drainWaiters
+    drainWaiters = []
+    for (const waiter of waiters) waiter(outcome)
+  }
 
   function setState(next: WorkoutSessionState) {
     state = next
@@ -223,11 +253,32 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       }
       write.failures += 1
       setState({ ...state, ...queueStatus() })
+      notifyDrainWaiters('failing')
       const delay = retryDelayMs(backoffStep)
       backoffStep += 1
       await waitForRetry(delay)
     }
     queueRunning = false
+    notifyDrainWaiters('drained')
+  }
+
+  /** Retries a failing write at once, then waits until the queue empties or a write fails. */
+  function drain(): Promise<'drained' | 'failing'> {
+    if (queue.length === 0) return Promise.resolve('drained')
+    return new Promise((resolve) => {
+      drainWaiters.push(resolve)
+      wakeRetry()
+    })
+  }
+
+  /** Ends a backoff wait early and restarts the backoff at 1 s. */
+  function wakeRetry() {
+    if (!pendingRetry) return
+    const { handle, wake } = pendingRetry
+    pendingRetry = null
+    deps.scheduler.clearTimeout(handle)
+    backoffStep = 0
+    wake()
   }
 
   /** Resolves after `ms`, or earlier on `retryNow`. */
@@ -245,12 +296,7 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
     getState: () => state,
 
     retryNow() {
-      if (!pendingRetry) return
-      const { handle, wake } = pendingRetry
-      pendingRetry = null
-      deps.scheduler.clearTimeout(handle)
-      backoffStep = 0
-      wake()
+      wakeRetry()
     },
 
     dismissRejection() {
@@ -343,6 +389,37 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       const timer = toggleTimer(state.workout.timer, deps.now().toISOString())
       setWorkout({ ...state.workout, timer })
       enqueue({ kind: 'timer' }, () => deps.repository.saveTimer(id, timer))
+    },
+
+    saveNotes(text) {
+      const notes = text.trim() === '' ? null : text
+      const previous = state.workout.notes
+      if (notes === previous) return
+      const { id } = state.workout
+      setWorkout({ ...state.workout, notes })
+      enqueue(
+        { kind: 'notes' },
+        () => deps.repository.saveNotes(id, notes),
+        (workout) => (workout.notes === notes ? { ...workout, notes: previous } : workout),
+      )
+    },
+
+    async finish() {
+      if (state.workout.endedAt !== null) throw new Error('This workout is already finished')
+      if ((await drain()) === 'failing') return { ok: false, reason: 'unsaved' }
+
+      const { id, timer } = state.workout
+      const endedAt = deps.now().toISOString()
+      const totals = finishTimer(timer, endedAt)
+      let result: WorkoutWriteResult
+      try {
+        result = await deps.repository.finish(id, endedAt, totals)
+      } catch {
+        result = { ok: false, error: 'unknown' }
+      }
+      if (!result.ok) return { ok: false, reason: REJECTIONS.has(result.error) ? 'rejected' : 'unsaved' }
+      setWorkout({ ...state.workout, endedAt, timer: { ...state.workout.timer, ...totals } })
+      return { ok: true }
     },
   }
 }

@@ -17,6 +17,8 @@ const HISTORY_PAGE = 1000
 
 // unique_violation: the one-in-progress-per-user index (a workout is already in progress).
 const UNIQUE_VIOLATION = '23505'
+// check_violation: e.g. a workout ending before it started.
+const CHECK_VIOLATION = '23514'
 // start_workout raises no_data_found (P0002) for a split day that isn't the caller's.
 const NOT_FOUND_CODES = new Set(['P0002', INVALID_UUID_CODE])
 // Logging a set: RLS refuses a workout exercise that isn't the user's (42501); a missing one fails the foreign key (23503).
@@ -274,6 +276,42 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
         .eq('id', workoutId)
         .is('ended_at', null)
         .select('id')
+      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+      if (error) return { ok: false, error: 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async finish(workoutId, endedAt, totals) {
+      const validTotal = (seconds: number) => Number.isInteger(seconds) && seconds >= 0
+      if (Number.isNaN(Date.parse(endedAt)) || !validTotal(totals.activeSeconds) || !validTotal(totals.restSeconds)) {
+        return { ok: false, error: 'invalid-input' }
+      }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Only an in-progress workout; RLS hides other users' workouts, so those update no row.
+      const { data, error } = await client
+        .from('workouts')
+        .update({ ended_at: endedAt, active_seconds: totals.activeSeconds, rest_seconds: totals.restSeconds })
+        .eq('id', workoutId)
+        .is('ended_at', null)
+        .select('id')
+      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+      // check_violation: ended_at before started_at.
+      if (error?.code === CHECK_VIOLATION) return { ok: false, error: 'invalid-input' }
+      if (error) return { ok: false, error: 'unknown' }
+      if (data.length === 1) return { ok: true }
+
+      // No in-progress row: a retry of a finish that already reached the server, or not finishable.
+      const existing = await client.from('workouts').select('ended_at').eq('id', workoutId).maybeSingle()
+      if (existing.error) return { ok: false, error: 'unknown' }
+      const finishedEarlier = existing.data?.ended_at != null && Date.parse(existing.data.ended_at) === Date.parse(endedAt)
+      return finishedEarlier ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async saveNotes(workoutId, notes) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const { data, error } = await client.from('workouts').update({ notes }).eq('id', workoutId).select('id')
       if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
       if (error) return { ok: false, error: 'unknown' }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }

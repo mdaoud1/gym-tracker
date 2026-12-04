@@ -1,4 +1,4 @@
-import type { FinishedWorkoutRef, HistorySet, TimerState } from '../domain/index.ts'
+import type { FinishedWorkoutRef, HistorySet, TimerState, TimerTotals } from '../domain/index.ts'
 
 /** One logged set in a workout. Weights are pounds. */
 export type WorkoutSet = {
@@ -102,6 +102,15 @@ export type WorkoutRepository = {
    * workout is missing, finished or not the user's.
    */
   saveTimer(workoutId: string, timer: TimerState): Promise<WorkoutWriteResult>
+  /**
+   * Ends an in-progress workout at `endedAt` (the client's clock, like started-at) with the final totals
+   * (from `finishTimer`). Retry-safe: a workout already finished at that same `endedAt` counts as success.
+   * `invalid-input` for an unparseable or too-early end or negative/fractional totals; `not-found` when the
+   * workout is missing, not the user's, or already finished at another time.
+   */
+  finish(workoutId: string, endedAt: string, totals: TimerTotals): Promise<WorkoutWriteResult>
+  /** Saves the workout's free-text notes (null clears them), in progress or finished. Idempotent. */
+  saveNotes(workoutId: string, notes: string | null): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
 }

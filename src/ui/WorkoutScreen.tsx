@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isNotSaved, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
+import { isNotSaved, type FinishResult, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
 import type { Exercise } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
@@ -28,14 +28,18 @@ export function WorkoutScreen({
   repository,
   library,
   onDiscard,
+  onFinished,
 }: {
   workout: Workout
   repository: WorkoutRepository
   library: ExerciseLibrary
   onDiscard: () => Promise<WorkoutWriteError | null>
+  /** Called once the workout is finished and saved. */
+  onFinished?: () => void
 }) {
   const { session, state } = useWorkoutSession(repository, loaded)
   const { workout } = state
+  const [confirmingFinish, setConfirmingFinish] = useState(false)
   const history = useExerciseHistory(
     repository,
     workout.exercises.map((item) => item.exerciseId),
@@ -52,7 +56,18 @@ export function WorkoutScreen({
       {state.hasUnsaved && <UnsavedBanner />}
       {state.rejection && <RejectionAlert rejection={state.rejection} onDismiss={session.dismissRejection} />}
       <h1 className="text-2xl font-bold">{workout.splitDayName ?? 'Workout'}</h1>
-      <TimerHeader timer={workout.timer} onToggle={workout.endedAt === null ? () => session.toggleTimer() : null} />
+      <TimerHeader
+        timer={workout.timer}
+        onToggle={workout.endedAt === null ? () => session.toggleTimer() : null}
+        onFinish={workout.endedAt === null && onFinished ? () => setConfirmingFinish(true) : undefined}
+      />
+      {confirmingFinish && (
+        <FinishDialog
+          onFinish={() => session.finish()}
+          onFinished={() => onFinished?.()}
+          onCancel={() => setConfirmingFinish(false)}
+        />
+      )}
       {isNotSaved(state, { kind: 'timer' }) && (
         <div className="flex justify-end">
           <NotSavedMarker onRetryNow={session.retryNow} />
@@ -91,8 +106,108 @@ export function WorkoutScreen({
         targetName={workout.splitDayName ?? 'workout'}
         onAdd={(exercise) => session.addExercise(exercise)}
       />
+      <NotesField
+        notes={workout.notes}
+        onSave={session.saveNotes}
+        notSaved={isNotSaved(state, { kind: 'notes' })}
+        onRetryNow={session.retryNow}
+      />
       {workout.endedAt === null && <DiscardControl onDiscard={onDiscard} />}
     </section>
+  )
+}
+
+const FINISH_FAILURE_TEXT: Record<Exclude<FinishResult, { ok: true }>['reason'], string> = {
+  unsaved: "Some changes can't be saved yet, so the workout isn't finished. Check your connection and try again.",
+  rejected: "Couldn't finish the workout. It may have been finished or discarded elsewhere.",
+}
+
+/**
+ * Finish confirmation over the workout. Finishing first waits for unsaved changes; a failure shows here
+ * and allows a retry, and the workout stays in progress.
+ */
+function FinishDialog({
+  onFinish,
+  onFinished,
+  onCancel,
+}: {
+  onFinish: () => Promise<FinishResult>
+  onFinished: () => void
+  onCancel: () => void
+}) {
+  const [finishing, setFinishing] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+
+  async function confirm() {
+    if (finishing) return
+    setFinishing(true)
+    setFailure(null)
+    const result = await onFinish()
+    setFinishing(false)
+    if (result.ok) onFinished()
+    else setFailure(FINISH_FAILURE_TEXT[result.reason])
+  }
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end bg-black/60 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div role="alertdialog" aria-label="Finish workout" className="flex w-full flex-col gap-3 rounded-xl bg-zinc-900 p-4">
+        <p>Finish this workout? The timer stops and Today moves on to the next split day.</p>
+        {failure && (
+          <p role="alert" className="text-sm text-red-400">
+            {failure}
+          </p>
+        )}
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={finishing}
+            className="min-h-11 flex-1 rounded-lg bg-zinc-800 px-5 font-semibold"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={confirm}
+            disabled={finishing}
+            className="min-h-11 flex-1 rounded-lg bg-emerald-500 px-5 font-semibold text-zinc-950 disabled:bg-zinc-700 disabled:text-zinc-400"
+          >
+            {finishing ? 'Saving…' : 'Finish'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The workout's free-text notes, saved when the field loses focus. */
+function NotesField({
+  notes,
+  onSave,
+  notSaved,
+  onRetryNow,
+}: {
+  notes: string | null
+  onSave: (notes: string) => void
+  notSaved: boolean
+  onRetryNow: () => void
+}) {
+  const [draft, setDraft] = useState(notes ?? '')
+  return (
+    <label className="mt-2 flex flex-col gap-1">
+      <span className="flex items-center justify-between text-sm text-zinc-400">
+        Notes
+        {notSaved && <NotSavedMarker onRetryNow={onRetryNow} />}
+      </span>
+      <textarea
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => onSave(draft)}
+        rows={3}
+        placeholder="How did it feel?"
+        className="rounded-lg bg-zinc-900 p-3 text-base"
+      />
+    </label>
   )
 }
 

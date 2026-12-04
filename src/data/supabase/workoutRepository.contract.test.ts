@@ -495,4 +495,49 @@ describe('WorkoutRepository', () => {
     expect(await aRepo.discard(id)).toEqual({ ok: false, error: 'not-found' })
     expect(await aRepo.get(id)).not.toBeNull()
   })
+
+  it("finish sets ended-at and final totals and lists the workout as finished; a retry succeeds; B can't finish A's", async () => {
+    const { workoutId } = await startWithOneExercise()
+    const endedAt = '2026-05-01T18:05:00+00:00'
+    const totals = { activeSeconds: 2400, restSeconds: 1500 }
+
+    expect(await bRepo.finish(workoutId, endedAt, totals)).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.finish(workoutId, endedAt, { activeSeconds: -1, restSeconds: 0 })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect(await aRepo.finish(workoutId, '2026-05-01T16:00:00+00:00', totals)).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect(await aRepo.finish(workoutId, endedAt, totals)).toEqual({ ok: true })
+    // A retry of a finish that already reached the server.
+    expect(await aRepo.finish(workoutId, endedAt, totals)).toEqual({ ok: true })
+
+    const workout = await aRepo.get(workoutId)
+    expect(Date.parse(workout?.endedAt ?? '')).toBe(Date.parse(endedAt))
+    expect(workout?.timer).toMatchObject(totals)
+    expect(await aRepo.getInProgress()).toBeNull()
+    const refs = await aRepo.listFinished()
+    expect(refs.some((ref) => ref.splitDayId === workout?.splitDayId && Date.parse(ref.endedAt) === Date.parse(endedAt))).toBe(
+      true,
+    )
+    // Finishing again with another end time is refused: the workout is already finished.
+    expect(await aRepo.finish(workoutId, '2026-05-01T19:00:00+00:00', totals)).toEqual({ ok: false, error: 'not-found' })
+  })
+
+  it("saveNotes stores and clears notes on in-progress and finished workouts; B can't save A's", async () => {
+    const started = await start(aRepo, null, '2026-05-01T17:00:00+00:00')
+    if (!started.ok) throw new Error(`start failed: ${started.error}`)
+    const finished = await insertWorkout(a, { startedAt: '2026-03-01T17:00:00+00:00', endedAt: '2026-03-01T18:00:00+00:00' })
+
+    expect(await aRepo.saveNotes(started.workoutId, 'Left shoulder felt tight')).toEqual({ ok: true })
+    expect(await aRepo.saveNotes(finished, 'Easy day')).toEqual({ ok: true })
+    expect(await bRepo.saveNotes(started.workoutId, 'hacked')).toEqual({ ok: false, error: 'not-found' })
+    expect((await aRepo.get(started.workoutId))?.notes).toBe('Left shoulder felt tight')
+    expect((await aRepo.get(finished))?.notes).toBe('Easy day')
+
+    expect(await aRepo.saveNotes(finished, null)).toEqual({ ok: true })
+    expect((await aRepo.get(finished))?.notes).toBeNull()
+  })
 })

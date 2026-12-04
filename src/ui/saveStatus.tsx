@@ -28,6 +28,7 @@ const ITEM_TEXT: Record<WriteTarget['kind'], string> = {
   set: 'set',
   exercise: 'exercise change',
   timer: 'timer change',
+  notes: 'notes change',
 }
 
 const REJECTION_TEXT: Record<WorkoutWriteError, string> = {

@@ -45,6 +45,7 @@ export type {
 } from './workoutRepository.ts'
 
 export type {
+  FinishResult,
   LogSetResult,
   Scheduler,
   WorkoutSession,

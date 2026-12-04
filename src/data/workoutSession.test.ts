@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkoutSession, isNotSaved, type WorkoutSessionDeps } from './workoutSession.ts'
 import type { NewWorkoutSet, Workout, WorkoutRepository, WorkoutWriteResult } from './workoutRepository.ts'
-import type { TimerState } from '../domain/index.ts'
+import type { TimerState, TimerTotals } from '../domain/index.ts'
 
 const NOW = '2026-05-01T17:10:00.000Z'
 
@@ -71,6 +71,17 @@ function fakeRepository() {
     timer: TimerState
     settle: (result: WorkoutWriteResult) => void
   }[] = []
+  const finishes: {
+    workoutId: string
+    endedAt: string
+    totals: TimerTotals
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
+  const noteSaves: {
+    workoutId: string
+    notes: string | null
+    settle: (result: WorkoutWriteResult) => void
+  }[] = []
   const unused = () => Promise.reject(new Error('not used by the session'))
   const repository: WorkoutRepository = {
     listFinished: unused,
@@ -84,8 +95,11 @@ function fakeRepository() {
     removeExercise: (workoutExerciseId) => exerciseWrite({ kind: 'removeExercise', workoutExerciseId }),
     reorderExercises: (workoutId, ids) => exerciseWrite({ kind: 'reorderExercises', workoutId, ids }),
     saveTimer: (workoutId, timer) => new Promise((resolve) => timerSaves.push({ workoutId, timer, settle: resolve })),
+    finish: (workoutId, endedAt, totals) =>
+      new Promise((resolve) => finishes.push({ workoutId, endedAt, totals, settle: resolve })),
+    saveNotes: (workoutId, notes) => new Promise((resolve) => noteSaves.push({ workoutId, notes, settle: resolve })),
   }
-  return { repository, calls, exerciseCalls, timerSaves }
+  return { repository, calls, exerciseCalls, timerSaves, finishes, noteSaves }
 }
 
 function setup(initial: Workout = workout()) {
@@ -101,7 +115,14 @@ function setup(initial: Workout = workout()) {
     newId: () => `id-${++id}`,
   }
   const session = createWorkoutSession(initial, deps)
-  return { session, calls: fake.calls, exerciseCalls: fake.exerciseCalls, timerSaves: fake.timerSaves }
+  return {
+    session,
+    calls: fake.calls,
+    exerciseCalls: fake.exerciseCalls,
+    timerSaves: fake.timerSaves,
+    finishes: fake.finishes,
+    noteSaves: fake.noteSaves,
+  }
 }
 
 type ExerciseWriteCall =
@@ -600,5 +621,121 @@ describe('Workout session: Rest/Active timer', () => {
     timerSaves[0]?.settle({ ok: true })
     await flush()
     expect(session.getState().pendingWrites).toBe(0)
+  })
+})
+
+describe('Workout session: finishing', () => {
+  it('waits for queued writes, then closes the open phase and saves the end time and final totals', async () => {
+    const { session, calls, finishes } = setup()
+    session.logSet('we-bench', BENCH_SET)
+
+    const result = session.finish()
+    await flush()
+    expect(finishes).toEqual([])
+
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(finishes.map(({ workoutId, endedAt, totals }) => ({ workoutId, endedAt, totals }))).toEqual([
+      { workoutId: 'w1', endedAt: NOW, totals: { activeSeconds: 600, restSeconds: 0 } },
+    ])
+    expect(session.getState().workout.endedAt).toBeNull()
+
+    finishes[0]?.settle({ ok: true })
+    expect(await result).toEqual({ ok: true })
+    expect(session.getState().workout).toMatchObject({
+      endedAt: NOW,
+      timer: { activeSeconds: 600, restSeconds: 0 },
+    })
+  })
+
+  it('retries a failing write at once and refuses to finish while it keeps failing', async () => {
+    const { session, calls, finishes } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+
+    const result = session.finish()
+    await flush()
+    expect(calls).toHaveLength(2)
+    calls[1]?.settle({ ok: false, error: 'unknown' })
+
+    expect(await result).toEqual({ ok: false, reason: 'unsaved' })
+    expect(finishes).toEqual([])
+    expect(session.getState().workout.endedAt).toBeNull()
+    expect(session.getState().pendingWrites).toBe(1)
+  })
+
+  it('finishes once a retried write saves during the drain', async () => {
+    const { session, calls, finishes } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    await flush()
+    calls[0]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+
+    const result = session.finish()
+    await flush()
+    calls[1]?.settle({ ok: true })
+    await flush()
+    finishes[0]?.settle({ ok: true })
+
+    expect(await result).toEqual({ ok: true })
+  })
+
+  it('stays in progress when the finish write fails or is refused', async () => {
+    const { session, finishes } = setup()
+
+    const failed = session.finish()
+    await flush()
+    finishes[0]?.settle({ ok: false, error: 'unknown' })
+    expect(await failed).toEqual({ ok: false, reason: 'unsaved' })
+
+    const rejected = session.finish()
+    await flush()
+    finishes[1]?.settle({ ok: false, error: 'not-found' })
+    expect(await rejected).toEqual({ ok: false, reason: 'rejected' })
+    expect(session.getState().workout.endedAt).toBeNull()
+  })
+})
+
+describe('Workout session: notes', () => {
+  it('shows notes at once and saves them through the queue, after the writes made before', async () => {
+    const { session, calls, noteSaves } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.saveNotes('Shoulder felt tight')
+    expect(session.getState().workout.notes).toBe('Shoulder felt tight')
+    await flush()
+    expect(noteSaves).toEqual([])
+
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(noteSaves.map(({ workoutId, notes }) => ({ workoutId, notes }))).toEqual([
+      { workoutId: 'w1', notes: 'Shoulder felt tight' },
+    ])
+  })
+
+  it('saves blank notes as none, and skips a save when nothing changed', async () => {
+    const { session, noteSaves } = setup(workout({ notes: 'Old' }))
+
+    session.saveNotes('  ')
+    session.saveNotes('')
+    await flush()
+
+    expect(session.getState().workout.notes).toBeNull()
+    expect(noteSaves.map((save) => save.notes)).toEqual([null])
+  })
+
+  it('marks notes "not saved" after 3 failures', async () => {
+    const { session, noteSaves } = setup()
+    session.saveNotes('Felt strong')
+    await flush()
+    noteSaves[0]?.settle({ ok: false, error: 'unknown' })
+    await vi.advanceTimersByTimeAsync(1000)
+    noteSaves[1]?.settle({ ok: false, error: 'unknown' })
+    await vi.advanceTimersByTimeAsync(2000)
+    noteSaves[2]?.settle({ ok: false, error: 'unknown' })
+    await flush()
+
+    expect(isNotSaved(session.getState(), { kind: 'notes' })).toBe(true)
   })
 })

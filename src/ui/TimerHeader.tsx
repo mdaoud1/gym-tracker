@@ -20,10 +20,18 @@ function useNow(running: boolean): string {
 
 /**
  * The sticky Rest/Active timer: current phase and how long it has run, running Active and Rest totals,
- * and the phase toggle. Values come from the timer functions and the stored state. `onToggle` null shows
- * the timer read-only (a finished workout's totals).
+ * the phase toggle and Finish. Values come from the timer functions and the stored state. `onToggle` null
+ * shows the timer read-only (a finished workout's totals). `onFinish` asks to finish (the caller confirms).
  */
-export function TimerHeader({ timer, onToggle }: { timer: TimerState; onToggle: (() => void) | null }) {
+export function TimerHeader({
+  timer,
+  onToggle,
+  onFinish,
+}: {
+  timer: TimerState
+  onToggle: (() => void) | null
+  onFinish?: () => void
+}) {
   const now = useNow(onToggle !== null)
   const totals = runningTotals(timer, now)
   const resting = timer.phase === 'rest'
@@ -56,6 +64,11 @@ export function TimerHeader({ timer, onToggle }: { timer: TimerState; onToggle: 
       >
         {resting ? 'ACTIVE' : 'REST'}
       </button>
+      {onFinish && (
+        <button type="button" onClick={onFinish} className="min-h-16 rounded-xl bg-zinc-800 px-4 font-semibold">
+          Finish
+        </button>
+      )}
     </div>
   )
 }

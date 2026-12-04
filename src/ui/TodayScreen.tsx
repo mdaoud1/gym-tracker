@@ -41,6 +41,12 @@ export function TodayScreen({
           repository={workoutRepository}
           library={library}
           onDiscard={workout.discard}
+          onFinished={() => {
+            workout.finished()
+            // Today moves on to the next split day.
+            if (finished.status === 'ready') finished.refresh()
+            else if (finished.status === 'error') finished.retry()
+          }}
         />
       </div>
     )

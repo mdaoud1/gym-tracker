@@ -12,6 +12,8 @@ export type WorkoutInProgress =
       start: (splitDayId: string | null) => Promise<WorkoutWriteError | null>
       /** Deletes the in-progress workout. */
       discard: () => Promise<WorkoutWriteError | null>
+      /** The in-progress workout was finished (saved by its session): none is in progress now. */
+      finished: () => void
     }
 
 /** Loads the signed-in user's in-progress workout, so it comes back after the app is reloaded. */
@@ -59,7 +61,9 @@ export function useWorkoutInProgress(repository: WorkoutRepository): WorkoutInPr
     return result.error
   }, [repository, retry, workoutId])
 
+  const finished = useCallback(() => setState({ status: 'ready', workout: null }), [])
+
   if (state.status === 'error') return { status: 'error', retry }
   if (state.status === 'loading') return state
-  return { status: 'ready', workout: state.workout, start, discard }
+  return { status: 'ready', workout: state.workout, start, discard, finished }
 }
