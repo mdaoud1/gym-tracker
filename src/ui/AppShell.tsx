@@ -30,7 +30,9 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
-    <div className="flex h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] flex-col bg-zinc-950 text-zinc-100">
+    // Pinned to the viewport so the page itself never scrolls or bounces; only each tab's section scrolls.
+    // It handles the safe areas itself: the tab bar runs under the home indicator.
+    <div className="fixed inset-0 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-zinc-100">
       <main className="relative min-h-0 flex-1">
         <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <TodayScreen
@@ -49,7 +51,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <SplitsScreen splits={splits} library={library} />
         </section>
       </main>
-      <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900">
+      <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900 pb-[env(safe-area-inset-bottom)]">
         {tabs.map(({ id, label }) => (
           <button
             key={id}
