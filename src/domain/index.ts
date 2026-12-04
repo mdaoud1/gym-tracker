@@ -3,5 +3,7 @@
 
 export type { HeaviestEver, HistorySet, LastTime, WorkoutRef } from './types.ts'
 export { heaviestEver, lastTime } from './history.ts'
+export type { ProgressPoint, TopSet } from './types.ts'
+export { progressSeries, topSet } from './progress.ts'
 export type { TimerPhase, TimerState, TimerTotals } from './types.ts'
 export { currentPhaseElapsed, finishTimer, runningTotals, startTimer, toggleTimer } from './timer.ts'
