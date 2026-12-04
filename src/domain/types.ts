@@ -36,3 +36,20 @@ export type HeaviestEver = {
   reps: number
   completedAt: string
 }
+
+/** The Rest/Active timer's current phase. */
+export type TimerPhase = 'active' | 'rest'
+
+/** Timer state as stored on the workout. Totals cover closed phases only. */
+export type TimerState = {
+  phase: TimerPhase
+  phaseStartedAt: string
+  activeSeconds: number
+  restSeconds: number
+}
+
+/** Active and Rest totals in whole seconds. */
+export type TimerTotals = {
+  activeSeconds: number
+  restSeconds: number
+}
