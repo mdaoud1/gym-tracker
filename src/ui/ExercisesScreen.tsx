@@ -9,7 +9,7 @@ function alphabetical(exercises: Exercise[]): Exercise[] {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
 }
 
-export function ExercisesScreen({ library }: { library: ExerciseLibrary }) {
+export function ExercisesScreen({ library, onOpen }: { library: ExerciseLibrary; onOpen: (exerciseId: string) => void }) {
   return (
     <div className="flex flex-col">
       <h1 className="p-4 pb-2 text-2xl font-bold">Exercises</h1>
@@ -24,35 +24,41 @@ export function ExercisesScreen({ library }: { library: ExerciseLibrary }) {
           </button>
         </div>
       )}
-      {library.status === 'ready' && <ExerciseList exercises={library.exercises} />}
+      {library.status === 'ready' && <ExerciseList exercises={library.exercises} onOpen={onOpen} />}
     </div>
   )
 }
 
-function ExerciseList({ exercises }: { exercises: Exercise[] }) {
+function ExerciseList({ exercises, onOpen }: { exercises: Exercise[]; onOpen: (exerciseId: string) => void }) {
   const sorted = useMemo(() => alphabetical(exercises), [exercises])
   if (sorted.length === 0) return <p className="p-4 text-zinc-400">No exercises yet.</p>
   return (
     <ul className="divide-y divide-zinc-800/80">
       {sorted.map((exercise) => (
-        <li key={exercise.id} className="flex items-center gap-3 px-4 py-2">
-          {exercise.imageUrl ? (
-            <img
-              src={exercise.imageUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              width={56}
-              height={56}
-              className="size-14 shrink-0 rounded-md bg-zinc-800 object-cover"
-            />
-          ) : (
-            <div className="size-14 shrink-0 rounded-md bg-zinc-800" aria-hidden="true" />
-          )}
-          <div className="min-w-0">
-            <p className="truncate font-medium">{exercise.name}</p>
-            <p className="truncate text-sm text-zinc-400 capitalize">{exercise.primaryMuscles.join(', ')}</p>
-          </div>
+        <li key={exercise.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(exercise.id)}
+            className="flex w-full items-center gap-3 px-4 py-2 text-left active:bg-zinc-900"
+          >
+            {exercise.imageUrl ? (
+              <img
+                src={exercise.imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                width={56}
+                height={56}
+                className="size-14 shrink-0 rounded-md bg-zinc-800 object-cover"
+              />
+            ) : (
+              <div className="size-14 shrink-0 rounded-md bg-zinc-800" aria-hidden="true" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-medium">{exercise.name}</p>
+              <p className="truncate text-sm text-zinc-400 capitalize">{exercise.primaryMuscles.join(', ')}</p>
+            </div>
+          </button>
         </li>
       ))}
     </ul>
