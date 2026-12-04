@@ -157,6 +157,31 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       return { ok: false, error: notFoundOrUnknown(error, SET_PARENT_NOT_FOUND_CODES) }
     },
 
+    async updateSet(setId, input) {
+      if (!validateSetInput(input).ok) return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // completed_at and set_number are deliberately left alone. RLS hides other users' sets (no row updated).
+      const { data, error } = await client
+        .from('sets')
+        .update({ weight_lb: input.weightLb, reps: input.reps, rpe: input.rpe, is_warmup: input.isWarmup })
+        .eq('id', setId)
+        .select('id')
+      if (error?.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+      if (error) return { ok: false, error: 'unknown' }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async deleteSet(setId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const { error } = await client.rpc('delete_set', { set_id: setId })
+      // An id that isn't a UUID names no set: nothing to delete.
+      if (error?.code === INVALID_UUID_CODE) return { ok: true }
+      if (error) return { ok: false, error: 'unknown' }
+      return { ok: true }
+    },
+
     async discard(workoutId) {
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 

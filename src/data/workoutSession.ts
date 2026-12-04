@@ -4,7 +4,7 @@
 // - `getState()` returns an immutable snapshot (`WorkoutSessionState`); a new object after every change,
 //   so it plugs straight into React's `useSyncExternalStore`. `subscribe(listener)` is called after each
 //   change and returns an unsubscribe function.
-// - Operations (`logSet`, …) validate, apply the change to the snapshot at once (optimistic), then enqueue
+// - Operations (`logSet`, `editSet`, `deleteSet`, …) validate, apply the change to the snapshot at once (optimistic), then enqueue
 //   the matching repository write. They never wait for the network.
 // - Writes run through one serial queue per session, one at a time in the order made, so a later write
 //   (e.g. deleting a set) never overtakes an earlier one it depends on (inserting it). Every write carries
@@ -17,7 +17,7 @@
 // the queue (`runQueue`), not in the operations.
 //
 // Current limits: a failed write is dropped (no retry, no rollback). Nothing is persisted locally.
-import { nextSetNumber, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import type {
   Workout,
   WorkoutExercise,
@@ -53,6 +53,8 @@ export type WorkoutSessionState = {
 
 /** `ok: false` lists the invalid fields; nothing was changed or queued. */
 export type LogSetResult = { ok: true; setId: string } | { ok: false; failures: SetInputFailure[] }
+/** `ok: false` lists the invalid fields; nothing was changed or queued. */
+export type EditSetResult = { ok: true } | { ok: false; failures: SetInputFailure[] }
 
 export type WorkoutSession = {
   getState(): WorkoutSessionState
@@ -60,6 +62,10 @@ export type WorkoutSession = {
   subscribe(listener: () => void): () => void
   /** Logs a set on a workout exercise of this workout: numbered after its sets, completed now. */
   logSet(workoutExerciseId: string, input: SetInput): LogSetResult
+  /** Changes a logged set's weight, reps, RPE and warm-up flag; its set number and logged time stay. */
+  editSet(setId: string, input: SetInput): EditSetResult
+  /** Deletes a logged set; the exercise's remaining sets are renumbered 1..n (as `delete_set` does). */
+  deleteSet(setId: string): void
 }
 
 type QueuedWrite = {
@@ -85,6 +91,12 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
   function updateExercise(workoutExerciseId: string, change: (item: WorkoutExercise) => WorkoutExercise) {
     const exercises = state.workout.exercises.map((item) => (item.id === workoutExerciseId ? change(item) : item))
     setWorkout({ ...state.workout, exercises })
+  }
+
+  function exerciseHoldingSet(setId: string): WorkoutExercise {
+    const item = state.workout.exercises.find((candidate) => candidate.sets.some((set) => set.id === setId))
+    if (!item) throw new Error(`No set ${setId} in this workout`)
+    return item
   }
 
   function enqueue(target: WriteTarget, run: () => Promise<WorkoutWriteResult>) {
@@ -139,6 +151,29 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       }))
       enqueue({ kind: 'set', id: set.id }, () => deps.repository.logSet({ ...set, workoutExerciseId }))
       return { ok: true, setId: set.id }
+    },
+
+    editSet(setId, input) {
+      const validation = validateSetInput(input)
+      if (!validation.ok) return validation
+      const item = exerciseHoldingSet(setId)
+
+      const change = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
+      updateExercise(item.id, (current) => ({
+        ...current,
+        sets: current.sets.map((set) => (set.id === setId ? { ...set, ...change } : set)),
+      }))
+      enqueue({ kind: 'set', id: setId }, () => deps.repository.updateSet(setId, change))
+      return { ok: true }
+    },
+
+    deleteSet(setId) {
+      const item = exerciseHoldingSet(setId)
+      updateExercise(item.id, (current) => ({
+        ...current,
+        sets: renumberSets(current.sets.filter((set) => set.id !== setId)),
+      }))
+      enqueue({ kind: 'set', id: setId }, () => deps.repository.deleteSet(setId))
     },
   }
 }

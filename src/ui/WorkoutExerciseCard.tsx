@@ -1,28 +1,12 @@
 import { useState } from 'react'
-import type { LogSetResult, WorkoutExercise } from '../data/index.ts'
-import {
-  prefillSet,
-  stepWeight,
-  type SetInputFailure,
-  type SetInputField,
-  type SetInputFailureReason,
-} from '../domain/index.ts'
+import type { EditSetResult, LogSetResult, WorkoutExercise } from '../data/index.ts'
+import { prefillSet, stepWeight, type SetInput, type SetInputFailure, type SetInputField } from '../domain/index.ts'
+import { SetEditor } from './SetEditor.tsx'
+import { failureText, setInputClass as input, toNumber } from './setInputShared.ts'
 import { iconButton } from './splitShared.tsx'
 
 /** The entry row's fields as typed. */
 type Draft = { weight: string; reps: string; rpe: string; isWarmup: boolean }
-
-const FAILURE_TEXT: Record<SetInputField, Partial<Record<SetInputFailureReason, string>>> = {
-  weight: {
-    outOfRange: 'Enter 0–9999.99 lb',
-    tooManyDecimals: 'Up to 2 decimals',
-  },
-  reps: { outOfRange: 'At least 1 rep', notWholeNumber: 'Whole reps only' },
-  rpe: { outOfRange: 'RPE 1–10', notHalfStep: 'Half steps only' },
-}
-
-const input =
-  'min-h-11 w-full min-w-0 rounded-lg bg-zinc-950 text-center text-base font-semibold ring-1 ring-zinc-800 outline-none focus:ring-emerald-500 aria-invalid:ring-red-500'
 
 /** "per dumbbell" / "added load": how the weight is logged for this equipment. */
 function weightHint(equipment: string | null): string | null {
@@ -31,19 +15,20 @@ function weightHint(equipment: string | null): string | null {
   return null
 }
 
-/** Empty or unparseable text becomes NaN, which validation refuses. */
-function toNumber(text: string): number {
-  return text.trim() === '' ? Number.NaN : Number(text.replace(',', '.'))
-}
-
-/** One exercise of the open workout: header, target hint, logged sets and the set entry row. */
+/** One exercise of the open workout: header, target hint, logged sets (tap to edit) and the set entry row. */
 export function WorkoutExerciseCard({
   item,
   onLogSet,
+  onEditSet,
+  onDeleteSet,
 }: {
   item: WorkoutExercise
   onLogSet: (input: { weightLb: number; reps: number; rpe: number | null; isWarmup: boolean }) => LogSetResult
+  onEditSet: (setId: string, input: SetInput) => EditSetResult
+  onDeleteSet: (setId: string) => void
 }) {
+  // The logged set open in the inline editor, if any.
+  const [editingSetId, setEditingSetId] = useState<string | null>(null)
   // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
   const [draft, setDraft] = useState<Draft | null>(null)
   const [failures, setFailures] = useState<SetInputFailure[]>([])
@@ -90,10 +75,7 @@ export function WorkoutExerciseCard({
     }
   }
 
-  const failureFor = (field: SetInputField) => {
-    const failure = failures.find((candidate) => candidate.field === field)
-    return failure ? (FAILURE_TEXT[field][failure.reason] ?? 'Invalid') : null
-  }
+  const failureFor = (field: SetInputField) => failureText(failures, field)
   const weightError = failureFor('weight')
   const repsError = failureFor('reps')
   const rpeError = failureFor('rpe')
@@ -116,19 +98,36 @@ export function WorkoutExerciseCard({
 
       {item.sets.length > 0 && (
         <ol className="flex flex-col gap-1">
-          {item.sets.map((set) => (
-            <li
-              key={set.id}
-              className={`flex items-center gap-3 text-sm tabular-nums ${set.isWarmup ? 'text-zinc-500' : ''}`}
-            >
-              <span className="w-5 text-right text-zinc-500">{set.setNumber}</span>
-              <span className="font-semibold">
-                {set.weightLb} lb × {set.reps}
-              </span>
-              {set.rpe !== null && <span>RPE {set.rpe}</span>}
-              {set.isWarmup && <span className="text-xs">Warm-up</span>}
-            </li>
-          ))}
+          {item.sets.map((set) =>
+            set.id === editingSetId ? (
+              <li key={set.id}>
+                <SetEditor
+                  set={set}
+                  onSave={(input) => onEditSet(set.id, input)}
+                  onDelete={() => onDeleteSet(set.id)}
+                  onClose={() => setEditingSetId(null)}
+                />
+              </li>
+            ) : (
+              <li key={set.id}>
+                <button
+                  type="button"
+                  aria-label={`Edit set ${set.setNumber}`}
+                  onClick={() => setEditingSetId(set.id)}
+                  className={`flex min-h-9 w-full items-center gap-3 rounded text-left text-sm tabular-nums active:bg-zinc-800 ${
+                    set.isWarmup ? 'text-zinc-500' : ''
+                  }`}
+                >
+                  <span className="w-5 text-right text-zinc-500">{set.setNumber}</span>
+                  <span className="font-semibold">
+                    {set.weightLb} lb × {set.reps}
+                  </span>
+                  {set.rpe !== null && <span>RPE {set.rpe}</span>}
+                  {set.isWarmup && <span className="text-xs">Warm-up</span>}
+                </button>
+              </li>
+            ),
+          )}
         </ol>
       )}
 

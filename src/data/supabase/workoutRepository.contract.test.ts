@@ -337,6 +337,62 @@ describe('WorkoutRepository', () => {
     expect((await aRepo.get(workoutId))?.exercises[0]?.sets).toEqual([])
   })
 
+  it("updateSet changes weight, reps, RPE and warm-up but keeps completed_at; refuses invalid input and B's edit", async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const [first, second] = await insertSets(workoutExerciseId, 2)
+
+    expect(await aRepo.updateSet(second ?? '', { weightLb: 112.5, reps: 3, rpe: 9.5, isWarmup: true })).toEqual({
+      ok: true,
+    })
+    expect(await aRepo.updateSet(first ?? '', { weightLb: -5, reps: 5, rpe: null, isWarmup: false })).toEqual({
+      ok: false,
+      error: 'invalid-input',
+    })
+    expect(await bRepo.updateSet(first ?? '', { weightLb: 1, reps: 1, rpe: null, isWarmup: false })).toEqual({
+      ok: false,
+      error: 'not-found',
+    })
+    expect(await aRepo.updateSet(crypto.randomUUID(), { weightLb: 1, reps: 1, rpe: null, isWarmup: false })).toEqual({
+      ok: false,
+      error: 'not-found',
+    })
+
+    expect((await aRepo.get(workoutId))?.exercises[0]?.sets).toEqual([
+      {
+        id: first,
+        setNumber: 1,
+        weightLb: 100,
+        reps: 5,
+        rpe: null,
+        isWarmup: false,
+        completedAt: '2026-05-01T17:00:00+00:00',
+      },
+      {
+        id: second,
+        setNumber: 2,
+        weightLb: 112.5,
+        reps: 3,
+        rpe: 9.5,
+        isWarmup: true,
+        completedAt: '2026-05-01T17:01:00+00:00',
+      },
+    ])
+  })
+
+  it("deleteSet renumbers the rest 1..n, succeeds again on retry, and can't touch B's sets", async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const setIds = await insertSets(workoutExerciseId, 3)
+
+    expect(await aRepo.deleteSet(setIds[0] ?? '')).toEqual({ ok: true })
+    expect(await aRepo.deleteSet(setIds[0] ?? '')).toEqual({ ok: true })
+    expect(await bRepo.deleteSet(setIds[1] ?? '')).toEqual({ ok: true })
+
+    expect((await aRepo.get(workoutId))?.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([
+      [setIds[1], 1],
+      [setIds[2], 2],
+    ])
+  })
+
   it("B can't read or discard A's workout; discard removes A's workout with its exercises and sets", async () => {
     const { workoutId, workoutExerciseId } = await startWithOneExercise()
     await insertSets(workoutExerciseId, 2)

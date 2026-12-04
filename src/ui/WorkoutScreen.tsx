@@ -34,7 +34,13 @@ export function WorkoutScreen({
       ) : (
         <ul className="flex flex-col gap-3">
           {workout.exercises.map((item) => (
-            <WorkoutExerciseCard key={item.id} item={item} onLogSet={(input) => session.logSet(item.id, input)} />
+            <WorkoutExerciseCard
+              key={item.id}
+              item={item}
+              onLogSet={(input) => session.logSet(item.id, input)}
+              onEditSet={(setId, input) => session.editSet(setId, input)}
+              onDeleteSet={(setId) => session.deleteSet(setId)}
+            />
           ))}
         </ul>
       )}
