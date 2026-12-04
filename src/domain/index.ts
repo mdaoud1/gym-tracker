@@ -3,3 +3,5 @@
 
 export type { HeaviestEver, HistorySet, LastTime, WorkoutRef } from './types.ts'
 export { heaviestEver, lastTime } from './history.ts'
+export type { FinishedWorkoutRef, SplitDayRef } from './types.ts'
+export { nextSplitDay } from './rotation.ts'

@@ -36,3 +36,15 @@ export type HeaviestEver = {
   reps: number
   completedAt: string
 }
+
+/** One day of the active split, for rotation. Rotation order is by position (gaps allowed). */
+export type SplitDayRef = {
+  id: string
+  position: number
+}
+
+/** A finished workout, for rotation. splitDayId is null for an empty workout or a deleted day. */
+export type FinishedWorkoutRef = {
+  splitDayId: string | null
+  endedAt: string
+}
