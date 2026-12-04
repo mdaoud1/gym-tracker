@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import {
   exerciseRepository,
   splitRepository,
@@ -14,6 +14,20 @@ import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
 import { useSplits } from './useSplits.ts'
 
 type Tab = 'today' | 'exercises' | 'splits'
+
+/**
+ * Launched from the iPhone home screen, the app always fills the whole (portrait) screen, but iOS can
+ * report the page as shorter than the screen by the top safe area (seen: page 812, screen 874, top inset 62), leaving a strip under the tab bar.
+ * There, size the shell to the screen itself. In a browser tab the viewport is right, so leave it.
+ */
+function standaloneHeight(): CSSProperties | undefined {
+  const standalone =
+    (navigator as { standalone?: boolean }).standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches
+  // Absolute (in the page), not fixed: iOS clips fixed elements to the short viewport.
+  return standalone ? { position: 'absolute', height: `${window.screen.height}px`, bottom: 'auto' } : undefined
+}
+
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'today', label: 'Today' },
@@ -32,7 +46,9 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   return (
     // Pinned to the viewport so the page itself never scrolls or bounces; only each tab's section scrolls.
     // It handles the safe areas itself: the tab bar runs under the home indicator.
-    <div className="fixed inset-0 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-zinc-100">
+    <div
+      style={standaloneHeight()}
+      className="fixed inset-x-0 top-0 bottom-0 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-zinc-100">
       <main className="relative min-h-0 flex-1">
         <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <TodayScreen
@@ -58,7 +74,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             type="button"
             onClick={() => setTab(id)}
             aria-current={tab === id ? 'page' : undefined}
-            className={`h-16 flex-1 text-sm font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
+            className={`h-12 flex-1 text-sm font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
           >
             {label}
           </button>

@@ -5,6 +5,8 @@ body {
   background-color: var(--color-zinc-950);
   /* No rubber-band bounce of the whole page on iOS; scroll areas inside handle their own. */
   overscroll-behavior: none;
+  /* The app shell is the only thing on the page; its tab sections scroll, the page never does. */
+  overflow: hidden;
 }
 
 /* Standalone iOS draws under the notch and home indicator (black-translucent status bar). */
