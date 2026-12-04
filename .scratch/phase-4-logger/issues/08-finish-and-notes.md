@@ -4,10 +4,10 @@
 
 **Blocked by:** 04, 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `WorkoutRepository.finish(workoutId, endedAt, totals)` and `saveNotes`.
-- [ ] Session `finish` drains the queue or refuses with a reason.
-- [ ] After finishing, the rotation refs reload (`useFinishedWorkouts` refresh), so Today shows the next split day and the Start buttons again.
-- [ ] Session tests: finish drains then finishes; finish refuses while writes keep failing; notes are queued. Contract tests: finish sets ended-at and totals and the workout appears in `listFinished`.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] `WorkoutRepository.finish(workoutId, endedAt, totals)` and `saveNotes`.
+- [x] Session `finish` drains the queue or refuses with a reason.
+- [x] After finishing, the rotation refs reload (`useFinishedWorkouts` refresh), so Today shows the next split day and the Start buttons again.
+- [x] Session tests: finish drains then finishes; finish refuses while writes keep failing; notes are queued. Contract tests: finish sets ended-at and totals and the workout appears in `listFinished`.
+- [x] `tsc --noEmit` and `vitest run` pass.
