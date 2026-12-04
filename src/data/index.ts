@@ -25,6 +25,7 @@ export type {
   Split,
   SplitDay,
   SplitDayExercise,
+  SplitDayResult,
   SplitRepository,
   SplitResult,
   SplitWriteError,
