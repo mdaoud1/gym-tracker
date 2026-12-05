@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import type { AuthRepository, AuthSession } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import { SplitEditor } from './SplitEditorScreen.tsx'
-import { SignOutFooter } from './SignOutFooter.tsx'
 import { SplitList } from './SplitListScreen.tsx'
 import { addExerciseErrorMessages } from './splitShared.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
@@ -21,13 +19,9 @@ type PickerTarget = { splitId: string; splitDayId: string }
 export function SplitsScreen({
   splits,
   library,
-  session,
-  auth,
 }: {
   splits: SplitsState
   library: ExerciseLibrary
-  session: AuthSession
-  auth: AuthRepository
 }) {
   // The open split stays open across tab switches (this tab stays mounted).
   const [openSplitId, setOpenSplitId] = useState<string | null>(null)
@@ -72,13 +66,7 @@ export function SplitsScreen({
             onBack={() => setOpenSplitId(null)}
           />
         ) : (
-          // Sign-out sits at the bottom of the split list (pushed down when the list is short).
-          <div className="flex min-h-full flex-col">
-            <SplitList splits={splits} onOpen={setOpenSplitId} />
-            <div className="mt-auto">
-              <SignOutFooter session={session} auth={auth} />
-            </div>
-          </div>
+          <SplitList splits={splits} onOpen={setOpenSplitId} />
         )}
       </div>
       {pickerDay && (

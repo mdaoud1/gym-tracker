@@ -6,11 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Account button in the Today header, at least a 44 pt target, with an accessible label.
+- [x] Account button in the Today header, at least a 44 pt target, with an accessible label.
 - [ ] Account is a sub-screen of the Today tab, using the same detail-screen pattern as other tabs. Today keeps its state and scroll position on Back.
-- [ ] Shows the signed-in email (truncated if long).
+- [x] Shows the signed-in email (truncated if long).
 - [ ] Sign out works as before. Offline and unknown failures show the existing messages on the Account screen.
-- [ ] The Splits tab no longer shows sign-out. The session/auth props move from Splits to Today/Account.
+- [x] The Splits tab no longer shows sign-out. The session/auth props move from Splits to Today/Account.
 - [ ] Opening Account during an in-progress workout leaves the workout and timer running.
-- [ ] The screen has a spot ready for the Export my data button (ticket 03).
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] The screen has a spot ready for the Export my data button (ticket 03).
+- [x] `tsc --noEmit` and `vitest run` pass.
