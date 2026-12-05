@@ -114,7 +114,7 @@ function SummaryRow({
       type="button"
       onClick={onOpen}
       disabled={opening}
-      className="flex w-full flex-col items-start gap-1 rounded-lg bg-zinc-900 p-3 text-left ring-1 ring-zinc-800 disabled:opacity-60"
+      className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg bg-zinc-900 p-3 text-left ring-1 ring-zinc-800 active:bg-zinc-800 disabled:opacity-60"
     >
       <span className="flex w-full items-baseline justify-between gap-2">
         <span className="min-w-0 truncate font-semibold">{summary.splitDayName ?? 'Workout'}</span>

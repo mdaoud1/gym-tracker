@@ -74,7 +74,7 @@ export function SearchControls(props: {
         aria-pressed={selected}
         // Tapping the selected muscle again clears the filter.
         onClick={() => props.onMuscleChange(selected ? null : value)}
-        className={`h-9 shrink-0 rounded-full px-4 text-sm font-semibold capitalize ${
+        className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold capitalize ${
           selected ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
         }`}
       >
