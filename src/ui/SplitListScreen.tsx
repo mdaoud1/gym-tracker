@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { Split, SplitWriteError } from '../data/index.ts'
 import { validName } from '../domain/index.ts'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import { button, errorMessages, NameForm, RenameForm, type Mode } from './splitShared.tsx'
 import type { SplitActions, SplitChangeResult, SplitsState } from './useSplits.ts'
 
@@ -19,17 +22,8 @@ export function SplitList({ splits, onOpen }: { splits: SplitsState; onOpen: (sp
   return (
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold">Splits</h1>
-      {splits.status === 'loading' && <p className="text-zinc-400">Loading splits…</p>}
-      {splits.status === 'error' && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your splits. Check your connection and try again.
-          </p>
-          <button type="button" onClick={splits.retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
-      )}
+      {splits.status === 'loading' && <Loading what="splits" />}
+      {splits.status === 'error' && <LoadError what="your splits" retry={splits.retry} />}
       {splits.status === 'ready' && (
         <>
           <NameForm placeholder="New split name" submitLabel="New split" submit={splits.create} messages={errorMessages} />
@@ -39,7 +33,7 @@ export function SplitList({ splits, onOpen }: { splits: SplitsState; onOpen: (sp
             </p>
           )}
           {splits.splits.length === 0 ? (
-            <p className="text-zinc-400">No splits yet. Create one, like PPL or an Arnold split.</p>
+            <EmptyState message="No splits yet. Create one, like PPL or an Arnold split." />
           ) : (
             <ul className="flex flex-col gap-3">
               {splits.splits.map((split) => (

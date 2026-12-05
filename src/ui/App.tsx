@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { authRepository, type AuthSession } from '../data/index.ts'
 import { AppShell } from './AppShell.tsx'
+import { Loading } from './Loading.tsx'
 import { OfflineScreen } from './OfflineScreen.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
@@ -40,7 +41,11 @@ export function App() {
   }, [loadSession])
 
   if (state.status === 'loading') {
-    return <main className="flex flex-1 items-center justify-center bg-zinc-950 text-zinc-400">Loading…</main>
+    return (
+      <main className="flex flex-1 items-center justify-center bg-zinc-950">
+        <Loading what="your account" />
+      </main>
+    )
   }
   if (state.status === 'offline') return <OfflineScreen onRetry={loadSession} />
   if (!state.session) return <SignInScreen auth={authRepository} />

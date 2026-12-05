@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import type { Exercise } from '../data/index.ts'
 import { MUSCLES, searchExercises, type Muscle } from '../domain/index.ts'
 import { MineMarker } from './ExerciseDetailScreen.tsx'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
 export function ExercisesScreen({
@@ -32,15 +35,10 @@ export function ExercisesScreen({
         )}
       </div>
       <SearchControls query={query} onQueryChange={setQuery} muscle={muscle} onMuscleChange={setMuscle} />
-      {library.status === 'loading' && <p className="p-4 text-zinc-400">Loading exercises…</p>}
+      {library.status === 'loading' && <Loading what="exercises" className="px-4" />}
       {library.status === 'error' && (
-        <div className="flex flex-col items-start gap-3 p-4">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load the exercise library. Check your connection and try again.
-          </p>
-          <button type="button" onClick={library.retry} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
-            Retry
-          </button>
+        <div className="p-4">
+          <LoadError what="the exercise library" retry={library.retry} />
         </div>
       )}
       {library.status === 'ready' && (
@@ -123,27 +121,22 @@ export function ExerciseList(props: {
   const { exercises, query, muscle, onClear, onNew, onOpen, newLabel = '+ New exercise' } = props
   const results = useMemo(() => searchExercises(exercises, query, muscle), [exercises, query, muscle])
   if (results.length === 0) {
-    if (query.trim() === '' && muscle === null) return <p className="p-4 text-zinc-400">No exercises yet.</p>
+    if (query.trim() === '' && muscle === null) {
+      return <EmptyState className="mx-4 mt-2" message="No exercises yet." action={{ label: newLabel, onClick: onNew }} />
+    }
     return (
-      <div className="flex flex-col items-start gap-3 p-4">
-        <p className="text-zinc-400">
-          No exercises match
-          {query.trim() !== '' && <> “{query.trim()}”</>}
-          {muscle !== null && <> in {muscle}</>}. Try another word or muscle, or add it as your own.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={onClear} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
-            Clear search
-          </button>
-          <button
-            type="button"
-            onClick={onNew}
-            className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold text-emerald-400"
-          >
-            {newLabel}
-          </button>
-        </div>
-      </div>
+      <EmptyState
+        className="mx-4 mt-2"
+        message={
+          <>
+            No exercises match
+            {query.trim() !== '' && <> “{query.trim()}”</>}
+            {muscle !== null && <> in {muscle}</>}. Try another word or muscle, or add it as your own.
+          </>
+        }
+        action={{ label: 'Clear filters', onClick: onClear }}
+        secondaryAction={{ label: newLabel, onClick: onNew }}
+      />
     )
   }
   return (

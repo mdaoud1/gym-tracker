@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { isNotSaved, type FinishResult, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
 import type { Exercise } from '../data/index.ts'
+import { EmptyState } from './EmptyState.tsx'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
+import { LoadError } from './LoadError.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import { heaviestEver, historyWithViewedWorkout, isInProgress, lastTime, setPrs, type SetPrs } from '../domain/index.ts'
 import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
@@ -94,16 +96,9 @@ export function WorkoutScreen({
           <NotSavedMarker onRetryNow={session.retryNow} />
         </div>
       )}
-      {history.status === 'error' && (
-        <p role="alert" className="text-sm text-red-400">
-          Couldn't load Last time and Heaviest ever.{' '}
-          <button type="button" onClick={history.retry} className="font-semibold underline">
-            Retry
-          </button>
-        </p>
-      )}
+      {history.status === 'error' && <LoadError what="Last time and Heaviest ever" retry={history.retry} />}
       {workout.exercises.length === 0 ? (
-        <p className="text-zinc-400">No exercises in this workout yet.</p>
+        <EmptyState message="No exercises in this workout yet." />
       ) : (
         <ul ref={reorder.listRef} className="flex flex-col gap-3">
           {workout.exercises.map((item, index) => {

@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import type { Exercise, Split, SplitDay, SplitWriteError } from '../data/index.ts'
 import { validateSplitTargets, validName, type SplitTargets } from '../domain/index.ts'
+import { EmptyState } from './EmptyState.tsx'
 import { SplitDayExerciseRow } from './SplitDayExerciseRow.tsx'
 import { useDragReorder, type DragHandleProps } from './useDragReorder.ts'
 import {
@@ -83,7 +84,7 @@ export function SplitEditor({
         </p>
       )}
       {split.days.length === 0 ? (
-        <p className="text-zinc-400">No split days yet. Add one, like Push, Pull or Legs.</p>
+        <EmptyState message="No split days yet. Add one, like Push, Pull or Legs." />
       ) : (
         <ol ref={dayReorder.listRef} className="flex flex-col gap-3">
           {split.days.map((day, index) => (
@@ -182,7 +183,7 @@ function SplitDayRow({
       )}
 
       {day.exercises.length === 0 ? (
-        <p className="text-sm text-zinc-400">No exercises yet.</p>
+        <EmptyState message="No exercises yet." />
       ) : (
         <ol ref={exerciseReorder.listRef} className="flex flex-col gap-2">
           {day.exercises.map((item, index) => (
