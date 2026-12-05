@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Exercise, ExerciseWriteError, ExerciseWriteResult } from '../data/index.ts'
+import type { Exercise, ExerciseWriteError, ExerciseWriteResult, WorkoutRepository } from '../data/index.ts'
+import { ExerciseRecords } from './ExerciseRecords.tsx'
 
 /** One instruction step per non-blank line (the stored format is steps joined with newlines). */
 function steps(instructions: string | null): string[] {
@@ -29,6 +30,7 @@ const DUPLICATE_ERROR_TEXT: Record<ExerciseWriteError, string> = {
  */
 export function ExerciseDetailScreen(props: {
   exercise: Exercise
+  workoutRepository: WorkoutRepository
   onBack: () => void
   onEdit: () => void
   onArchive: () => Promise<ExerciseWriteResult>
@@ -111,6 +113,11 @@ export function ExerciseDetailScreen(props: {
           <dt className="text-zinc-400">Type</dt>
           <dd>{exercise.isCompound ? 'Compound' : 'Isolation'}</dd>
         </dl>
+        <ExerciseRecords
+          repository={props.workoutRepository}
+          exerciseId={exercise.id}
+          isCompound={exercise.isCompound}
+        />
         {instructionSteps.length > 0 && (
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Instructions</h2>

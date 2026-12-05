@@ -82,7 +82,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           />
         </section>
         <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <ExercisesTab library={library} />
+          <ExercisesTab library={library} workoutRepository={workoutRepository} />
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <SplitsScreen splits={splits} library={library} session={session} auth={auth} />

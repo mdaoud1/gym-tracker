@@ -13,18 +13,12 @@ import {
 import { SetEditor } from './SetEditor.tsx'
 import { changeDraft, draftToSetInput, draftWeight, failureText, setInputClass as input, type SetDraft } from './setDraft.ts'
 import { NotSavedMarker } from './saveStatus.tsx'
+import { shortDate } from './shortDate.ts'
 import { iconButton } from './splitShared.tsx'
 import type { DragHandleProps } from './useDragReorder.ts'
 
 /** The Last time and Heaviest ever lines of an exercise. */
 export type ExerciseHistoryLines = { lastTime: LastTime | null; heaviestEver: SetSummary | null }
-
-/** A short local date, e.g. "Mar 1" (with the year when it isn't this year). */
-function shortDate(iso: string): string {
-  const date = new Date(iso)
-  const sameYear = date.getFullYear() === new Date().getFullYear()
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
-}
 
 /** "Last time" and "Heaviest ever"; "First time" when there's no history. Nothing while loading (null). */
 function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {

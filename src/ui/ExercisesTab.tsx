@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { WorkoutRepository } from '../data/index.ts'
 import { ExerciseDetailScreen } from './ExerciseDetailScreen.tsx'
 import { blankInput, ExerciseFormScreen, inputFromExercise } from './ExerciseFormScreen.tsx'
 import { ExercisesScreen } from './ExercisesScreen.tsx'
@@ -14,7 +15,13 @@ const layer = 'absolute inset-0 overflow-y-auto overscroll-contain bg-zinc-950'
  * custom exercise form on top of that. Lower screens stay mounted in their own scroll areas,
  * so Back returns to them with their scroll position and search intact.
  */
-export function ExercisesTab({ library }: { library: ExerciseLibrary }) {
+export function ExercisesTab({
+  library,
+  workoutRepository,
+}: {
+  library: ExerciseLibrary
+  workoutRepository: WorkoutRepository
+}) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState | null>(null)
   const ready = library.status === 'ready' ? library : null
@@ -33,6 +40,7 @@ export function ExercisesTab({ library }: { library: ExerciseLibrary }) {
         <div key={open.id} inert={showForm} className={`${layer} z-10`}>
           <ExerciseDetailScreen
             exercise={open}
+            workoutRepository={workoutRepository}
             onBack={() => setOpenId(null)}
             onEdit={() => setForm({ kind: 'edit', exerciseId: open.id })}
             onArchive={() => ready.archive(open.id)}
