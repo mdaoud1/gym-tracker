@@ -71,7 +71,15 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           />
         </section>
         <section hidden={tab !== 'history'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <HistoryScreen history={history} library={library} />
+          <HistoryScreen
+            history={history}
+            library={library}
+            onWorkoutDeleted={() => {
+              // Today's next split day follows the last finished workout, which may have been this one.
+              if (finished.status === 'error') finished.retry()
+              else if (finished.status === 'ready') finished.refresh()
+            }}
+          />
         </section>
         <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <ExercisesTab library={library} />

@@ -268,7 +268,8 @@ describe('WorkoutRepository', () => {
       splitDayName: 'Push',
       startedAt,
       endedAt: null,
-      timer: { phase: 'active', phaseStartedAt: startedAt, activeSeconds: 0, restSeconds: 0 },
+      // The timer waits for Start.
+      timer: { phase: 'idle', phaseStartedAt: startedAt, activeSeconds: 0, restSeconds: 0 },
       notes: null,
     })
     expect(workout?.exercises).toEqual([
@@ -406,7 +407,7 @@ describe('WorkoutRepository', () => {
     expect((await aRepo.get(workoutId))?.exercises[0]?.sets).toEqual([])
   })
 
-  it('logSet with a set number another set already has is a conflict (rolled back, not retried)', async () => {
+  it('logSet at a set number another set already has moves that set down; a number past the end leaves no gap', async () => {
     const { workoutId, workoutExerciseId } = await startWithOneExercise()
     const [first] = await insertSets(workoutExerciseId, 1)
     const clash = {
@@ -420,8 +421,15 @@ describe('WorkoutRepository', () => {
       completedAt: '2026-05-01T17:05:00+00:00',
     }
 
-    expect(await aRepo.logSet(clash)).toEqual({ ok: false, error: 'conflict' })
-    expect((await aRepo.get(workoutId))?.exercises[0]?.sets.map((set) => set.id)).toEqual([first])
+    const pastEnd = { ...clash, id: crypto.randomUUID(), setNumber: 9 }
+
+    expect(await aRepo.logSet(clash)).toEqual({ ok: true })
+    expect(await aRepo.logSet(pastEnd)).toEqual({ ok: true })
+    expect((await aRepo.get(workoutId))?.exercises[0]?.sets.map((set) => [set.id, set.setNumber])).toEqual([
+      [clash.id, 1],
+      [first, 2],
+      [pastEnd.id, 3],
+    ])
   })
 
   it("updateSet changes weight, reps, RPE and warm-up but keeps completed_at; refuses invalid input and B's edit", async () => {
@@ -637,6 +645,39 @@ describe('WorkoutRepository', () => {
 
     expect(await aRepo.discard(id)).toEqual({ ok: false, error: 'not-found' })
     expect(await aRepo.get(id)).not.toBeNull()
+  })
+
+  it('logSet puts a warm-up before the working sets, moving them down; a retry moves nothing again', async () => {
+    const { workoutId, workoutExerciseId } = await startWithOneExercise()
+    const at = '2026-05-01T17:05:00+00:00'
+    const base = { workoutExerciseId, weightLb: 135, reps: 5, rpe: null, completedAt: at }
+    const working = { ...base, id: crypto.randomUUID(), setNumber: 1, isWarmup: false }
+    const warmup = { ...base, id: crypto.randomUUID(), setNumber: 1, isWarmup: true, weightLb: 95 }
+
+    expect(await aRepo.logSet(working)).toEqual({ ok: true })
+    expect(await aRepo.logSet(warmup)).toEqual({ ok: true })
+    expect(await aRepo.logSet(warmup)).toEqual({ ok: true })
+
+    const sets = (await aRepo.get(workoutId))?.exercises[0]?.sets ?? []
+    expect(sets.map((set) => [set.id, set.setNumber])).toEqual([
+      [warmup.id, 1],
+      [working.id, 2],
+    ])
+  })
+
+  it("deleteFinished deletes a finished workout with its exercises and sets; refuses in-progress and B's", async () => {
+    const { workoutId: inProgress } = await startWithOneExercise()
+    expect(await aRepo.deleteFinished(inProgress)).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.get(inProgress)).not.toBeNull()
+    expect(await aRepo.discard(inProgress)).toEqual({ ok: true })
+
+    const finished = await insertWorkout(a, { startedAt: '2026-03-01T17:00:00+00:00', endedAt: '2026-03-01T18:00:00+00:00' })
+    expect(await bRepo.deleteFinished(finished)).toEqual({ ok: false, error: 'not-found' })
+    expect(await aRepo.get(finished)).not.toBeNull()
+
+    expect(await aRepo.deleteFinished(finished)).toEqual({ ok: true })
+    expect(await aRepo.get(finished)).toBeNull()
+    expect((await aRepo.listFinishedSummaries()).map((summary) => summary.id)).not.toContain(finished)
   })
 
   it("finish sets ended-at and final totals and lists the workout as finished; a retry succeeds; B can't finish A's", async () => {

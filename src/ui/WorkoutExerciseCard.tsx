@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { EditSetResult, LogSetResult, WorkoutExercise, WriteTarget } from '../data/index.ts'
 import {
   prefillSet,
@@ -14,6 +14,7 @@ import { SetEditor } from './SetEditor.tsx'
 import { changeDraft, draftToSetInput, draftWeight, failureText, setInputClass as input, type SetDraft } from './setDraft.ts'
 import { NotSavedMarker } from './saveStatus.tsx'
 import { iconButton } from './splitShared.tsx'
+import type { DragHandleProps } from './useDragReorder.ts'
 
 /** The Last time and Heaviest ever lines of an exercise. */
 export type ExerciseHistoryLines = { lastTime: LastTime | null; heaviestEver: SetSummary | null }
@@ -73,9 +74,11 @@ export function WorkoutExerciseCard({
   onDeleteSet,
   isNotSaved,
   onRetryNow,
-  isFirst,
-  isLast,
-  onMove,
+  dragHandle,
+  dragStyle,
+  isDragging,
+  expanded,
+  onToggleExpanded,
   onRemove,
 }: {
   item: WorkoutExercise
@@ -87,9 +90,13 @@ export function WorkoutExerciseCard({
   /** Whether an item's write keeps failing (shows the "not saved" marker). */
   isNotSaved: (target: WriteTarget) => boolean
   onRetryNow: () => void
-  isFirst: boolean
-  isLast: boolean
-  onMove: (offset: -1 | 1) => void
+  /** Press and hold the card's header, then slide, to move the exercise. */
+  dragHandle: DragHandleProps
+  dragStyle: CSSProperties | undefined
+  isDragging: boolean
+  /** Collapsed cards show only the name; tapping the header expands or collapses the card. */
+  expanded: boolean
+  onToggleExpanded: () => void
   onRemove: () => void
 }) {
   // The logged set open in the inline editor, if any.
@@ -139,34 +146,71 @@ export function WorkoutExerciseCard({
   const repsError = failureFor('reps')
   const rpeError = failureFor('rpe')
 
+  const ringClass = isDragging ? 'shadow-xl shadow-black/60 ring-emerald-500' : 'ring-zinc-800'
+  // Tapping the header (not one of its buttons) expands a collapsed card or collapses the open one.
+  function toggleFromHeader(event: { target: EventTarget }) {
+    if ((event.target as HTMLElement).closest('button')) return
+    onToggleExpanded()
+  }
+  const name = (
+    <p className={`min-w-0 flex-1 truncate font-medium ${item.exerciseArchived ? 'text-zinc-400' : ''}`}>{item.exerciseName}</p>
+  )
+  // Markers that matter even when collapsed: archived, and a change that keeps failing to save.
+  const notSaved =
+    isNotSaved({ kind: 'exercise', id: item.id }) || item.sets.some((set) => isNotSaved({ kind: 'set', id: set.id }))
+
+  if (!expanded) {
+    return (
+      <li style={dragStyle} className={`rounded-lg bg-zinc-900 ring-1 ${ringClass}`}>
+        <div
+          {...dragHandle}
+          role="button"
+          tabIndex={0}
+          aria-expanded={false}
+          onClick={toggleFromHeader}
+          onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && onToggleExpanded()}
+          className="flex min-h-12 cursor-pointer flex-col justify-center gap-1 px-3 py-2 select-none [-webkit-touch-callout:none]"
+        >
+          <div className="flex items-center gap-2">
+            {name}
+            {item.exerciseArchived && (
+              <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
+            )}
+            {notSaved && <NotSavedMarker onRetryNow={onRetryNow} />}
+          </div>
+          {/* Collapsed: just the sets logged so far, one line each (warm-ups greyed). */}
+          {item.sets.length > 0 && (
+            <ol className="flex flex-col text-sm text-zinc-300 tabular-nums">
+              {item.sets.map((set) => (
+                <li key={set.id} className={`flex gap-3 ${set.isWarmup ? 'text-zinc-500' : ''}`}>
+                  <span className="w-5 text-right text-zinc-500">{set.setNumber}</span>
+                  <span>
+                    {set.weightLb} lb × {set.reps}
+                  </span>
+                  {set.rpe !== null && <span>RPE {set.rpe}</span>}
+                  {set.isWarmup && <span className="text-xs">Warm-up</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </li>
+    )
+  }
+
   return (
-    <li className="flex flex-col gap-3 rounded-lg bg-zinc-900 p-3 ring-1 ring-zinc-800">
-      <div className="flex items-center gap-2">
-        <p className={`min-w-0 flex-1 truncate font-medium ${item.exerciseArchived ? 'text-zinc-400' : ''}`}>
-          {item.exerciseName}
-        </p>
+    <li style={dragStyle} className={`flex flex-col gap-3 rounded-lg bg-zinc-900 p-3 ring-1 ${ringClass}`}>
+      <div
+        {...dragHandle}
+        aria-expanded
+        onClick={toggleFromHeader}
+        className="flex cursor-pointer items-center gap-2 select-none [-webkit-touch-callout:none]"
+      >
+        {name}
         {item.exerciseArchived && (
           <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
         )}
         {isNotSaved({ kind: 'exercise', id: item.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
-        <button
-          type="button"
-          aria-label={`Move ${item.exerciseName} up`}
-          disabled={isFirst}
-          onClick={() => onMove(-1)}
-          className={iconButton}
-        >
-          ↑
-        </button>
-        <button
-          type="button"
-          aria-label={`Move ${item.exerciseName} down`}
-          disabled={isLast}
-          onClick={() => onMove(1)}
-          className={iconButton}
-        >
-          ↓
-        </button>
         <button
           type="button"
           aria-label={`Remove ${item.exerciseName}`}

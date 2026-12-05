@@ -226,13 +226,16 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       if (Number.isNaN(Date.parse(set.completedAt))) return { ok: false, error: 'invalid-input' }
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 
-      const { error } = await client.from('sets').insert({
-        id: set.id,
+      // log_set moves the sets at or after this number down one (a warm-up before the working sets) and
+      // ignores a set id it already has, so a retry never shifts twice.
+      const { error } = await client.rpc('log_set', {
+        set_id: set.id,
         workout_exercise_id: set.workoutExerciseId,
         set_number: set.setNumber,
         weight_lb: set.weightLb,
         reps: set.reps,
-        rpe: set.rpe,
+        // The generated types mark every argument non-null; log_set stores null as no RPE.
+        rpe: set.rpe as number,
         is_warmup: set.isWarmup,
         completed_at: set.completedAt,
       })
@@ -324,7 +327,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
     async saveTimer(workoutId, timer) {
       const validTotal = (seconds: number) => Number.isInteger(seconds) && seconds >= 0
       if (
-        (timer.phase !== 'active' && timer.phase !== 'rest') ||
+        !['idle', 'active', 'rest'].includes(timer.phase) ||
         Number.isNaN(Date.parse(timer.phaseStartedAt)) ||
         !validTotal(timer.activeSeconds) ||
         !validTotal(timer.restSeconds)
@@ -389,6 +392,20 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
 
       // Only an in-progress workout; its exercises and sets go with it (cascade).
       const { data, error } = await client.from('workouts').delete().eq('id', workoutId).is('ended_at', null).select('id')
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async deleteFinished(workoutId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Only a finished workout; its exercises and sets go with it (cascade).
+      const { data, error } = await client
+        .from('workouts')
+        .delete()
+        .eq('id', workoutId)
+        .not('ended_at', 'is', null)
+        .select('id')
       if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },

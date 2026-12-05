@@ -3,37 +3,63 @@ import { currentPhaseElapsed, finishTimer, formatDuration, runningTotals, startT
 
 const T0 = '2026-06-01T10:00:00.000Z'
 
+/** A timer in its first Active phase since `at` (Start was tapped at `at`). */
+const activeFrom = (at: string) => toggleTimer(startTimer(at), at)
+
 describe('Rest/Active timer', () => {
-  it('starts in Active at now with zero totals', () => {
+  it('a new timer waits for Start: idle at now with zero totals', () => {
     expect(startTimer(T0)).toEqual({
-      phase: 'active',
+      phase: 'idle',
       phaseStartedAt: T0,
       activeSeconds: 0,
       restSeconds: 0,
     })
   })
 
+  describe('not started yet (a new workout waits for Start)', () => {
+    const notStarted = { phase: 'idle', phaseStartedAt: T0, activeSeconds: 0, restSeconds: 0 } as const
+    const later = '2026-06-01T10:05:00.000Z'
+
+    it('shows no elapsed time and zero totals however long it waits', () => {
+      expect(currentPhaseElapsed(notStarted, later)).toBe(0)
+      expect(runningTotals(notStarted, later)).toEqual({ activeSeconds: 0, restSeconds: 0 })
+    })
+
+    it('Start begins the Active phase at now, counting nothing for the wait', () => {
+      expect(toggleTimer(notStarted, later)).toEqual({
+        phase: 'active',
+        phaseStartedAt: later,
+        activeSeconds: 0,
+        restSeconds: 0,
+      })
+    })
+
+    it('finishing without starting saves zero totals', () => {
+      expect(finishTimer(notStarted, later)).toEqual({ activeSeconds: 0, restSeconds: 0 })
+    })
+  })
+
   describe('current phase elapsed', () => {
     it('is the whole seconds from the phase start to now', () => {
-      expect(currentPhaseElapsed(startTimer(T0), '2026-06-01T10:01:30.000Z')).toBe(90)
+      expect(currentPhaseElapsed(activeFrom(T0), '2026-06-01T10:01:30.000Z')).toBe(90)
     })
 
     it('rounds sub-second remainders down', () => {
-      expect(currentPhaseElapsed(startTimer(T0), '2026-06-01T10:00:04.999Z')).toBe(4)
+      expect(currentPhaseElapsed(activeFrom(T0), '2026-06-01T10:00:04.999Z')).toBe(4)
     })
 
     it('counts a multi-hour gap, as when the app was killed', () => {
-      expect(currentPhaseElapsed(startTimer(T0), '2026-06-01T13:00:00.000Z')).toBe(3 * 3600)
+      expect(currentPhaseElapsed(activeFrom(T0), '2026-06-01T13:00:00.000Z')).toBe(3 * 3600)
     })
 
     it('is 0 when now is before the phase start (clock skew)', () => {
-      expect(currentPhaseElapsed(startTimer(T0), '2026-06-01T09:59:57.000Z')).toBe(0)
+      expect(currentPhaseElapsed(activeFrom(T0), '2026-06-01T09:59:57.000Z')).toBe(0)
     })
   })
 
   describe('toggle', () => {
     it('closes Active into its total and starts Rest at now', () => {
-      expect(toggleTimer(startTimer(T0), '2026-06-01T10:02:00.000Z')).toEqual({
+      expect(toggleTimer(activeFrom(T0), '2026-06-01T10:02:00.000Z')).toEqual({
         phase: 'rest',
         phaseStartedAt: '2026-06-01T10:02:00.000Z',
         activeSeconds: 120,
@@ -42,7 +68,7 @@ describe('Rest/Active timer', () => {
     })
 
     it('adds up correctly over several toggles', () => {
-      let state = startTimer(T0)
+      let state = activeFrom(T0)
       state = toggleTimer(state, '2026-06-01T10:00:40.000Z') // active 40
       state = toggleTimer(state, '2026-06-01T10:02:10.000Z') // rest 90
       state = toggleTimer(state, '2026-06-01T10:03:00.000Z') // active 50
@@ -106,7 +132,7 @@ describe('Rest/Active timer', () => {
     })
 
     it('counts a multi-hour gap in the open phase, as when the app was killed', () => {
-      let state = startTimer(T0)
+      let state = activeFrom(T0)
       state = toggleTimer(state, '2026-06-01T10:10:00.000Z') // active 600, then rest
 
       expect(finishTimer(state, '2026-06-01T12:10:00.000Z')).toEqual({

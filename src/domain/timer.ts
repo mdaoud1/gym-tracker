@@ -3,13 +3,14 @@
 import { epochMs } from './ordering.ts'
 import type { TimerPhase, TimerState, TimerTotals } from './types.ts'
 
-/** A new workout's timer: Active from now, zero totals. */
+/** A new workout's timer: not started (idle) until the first tap, zero totals. */
 export function startTimer(now: string): TimerState {
-  return { phase: 'active', phaseStartedAt: now, activeSeconds: 0, restSeconds: 0 }
+  return { phase: 'idle', phaseStartedAt: now, activeSeconds: 0, restSeconds: 0 }
 }
 
-/** Whole seconds the current phase has run, rounded down; never below 0 (clock skew). */
+/** Whole seconds the current phase has run, rounded down; never below 0 (clock skew). 0 while idle. */
 export function currentPhaseElapsed(state: TimerState, now: string): number {
+  if (state.phase === 'idle') return 0
   const ms = epochMs(now) - epochMs(state.phaseStartedAt)
   return Math.max(0, Math.floor(ms / 1000))
 }
@@ -19,7 +20,7 @@ export function runningTotals(state: TimerState, now: string): TimerTotals {
   return closePhase(state, now)
 }
 
-/** Closes the current phase into its total, flips the phase and starts it at now. */
+/** Closes the current phase into its total, flips the phase and starts it at now. Idle (not started) goes to Active. */
 export function toggleTimer(state: TimerState, now: string): TimerState {
   return {
     ...closePhase(state, now),
@@ -47,9 +48,9 @@ export function formatDuration(seconds: number): string {
 function closePhase(state: TimerState, now: string): TimerTotals {
   const elapsed = currentPhaseElapsed(state, now)
   const { activeSeconds, restSeconds } = state
-  return state.phase === 'active'
-    ? { activeSeconds: activeSeconds + elapsed, restSeconds }
-    : { activeSeconds, restSeconds: restSeconds + elapsed }
+  if (state.phase === 'active') return { activeSeconds: activeSeconds + elapsed, restSeconds }
+  if (state.phase === 'rest') return { activeSeconds, restSeconds: restSeconds + elapsed }
+  return { activeSeconds, restSeconds }
 }
 
 function otherPhase(phase: TimerPhase): TimerPhase {

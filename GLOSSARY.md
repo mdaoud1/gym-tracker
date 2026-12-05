@@ -61,7 +61,7 @@ A workout's heaviest working set for an exercise. Ties go to the set with more r
 ## Timing
 
 **Phase**:
-The workout timer's current state: Active (working) or Rest. A workout starts in Active, and each toggle flips the phase.
+The workout timer's current state: Active (working) or Rest. A new workout's timer is not started (idle) until the first tap, which starts Active; each later toggle flips the phase.
 _Avoid_: Mode, interval
 
 ## Metrics

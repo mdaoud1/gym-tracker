@@ -323,6 +323,19 @@ export type Database = {
     }
     Functions: {
       delete_set: { Args: { set_id: string }; Returns: undefined }
+      log_set: {
+        Args: {
+          completed_at: string
+          is_warmup: boolean
+          reps: number
+          rpe: number
+          set_id: string
+          set_number: number
+          weight_lb: number
+          workout_exercise_id: string
+        }
+        Returns: undefined
+      }
       set_active_split: { Args: { split_id?: string }; Returns: undefined }
       start_workout: {
         Args: { split_day_id: string; started_at: string }

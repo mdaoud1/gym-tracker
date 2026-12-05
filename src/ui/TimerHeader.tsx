@@ -21,6 +21,7 @@ function useNow(running: boolean): string {
 
 /**
  * The sticky Rest/Active timer: current phase and how long it has run, running Active and Rest totals,
+ * START while a new workout's timer hasn't begun,
  * the phase toggle and Finish. Values come from the timer functions and the stored state. `onToggle` null
  * shows the timer read-only (a finished workout's totals). `onFinish` asks to finish (the caller confirms).
  */
@@ -36,6 +37,7 @@ export function TimerHeader({
   const now = useNow(onToggle !== null)
   const totals = runningTotals(timer, now)
   const resting = timer.phase === 'rest'
+  const notStarted = timer.phase === 'idle'
 
   if (onToggle === null) {
     return (
@@ -48,8 +50,10 @@ export function TimerHeader({
   return (
     <div className="sticky top-0 z-10 -mx-4 flex items-center gap-3 bg-zinc-950/95 px-4 py-3 backdrop-blur">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={`text-xs font-semibold tracking-wide ${resting ? 'text-sky-400' : 'text-emerald-400'}`}>
-          {resting ? 'RESTING' : 'ACTIVE'}
+        <span
+          className={`text-xs font-semibold tracking-wide ${notStarted ? 'text-zinc-400' : resting ? 'text-sky-400' : 'text-emerald-400'}`}
+        >
+          {notStarted ? 'NOT STARTED' : resting ? 'RESTING' : 'ACTIVE'}
         </span>
         <span className="text-3xl font-bold tabular-nums" aria-label="Current phase elapsed">
           {formatDuration(currentPhaseElapsed(timer, now))}
@@ -61,9 +65,9 @@ export function TimerHeader({
       <button
         type="button"
         onClick={onToggle}
-        className={`min-h-16 min-w-28 rounded-xl px-5 text-lg font-bold text-zinc-950 ${resting ? 'bg-emerald-500' : 'bg-sky-500'}`}
+        className={`min-h-16 min-w-28 rounded-xl px-5 text-lg font-bold text-zinc-950 ${resting || notStarted ? 'bg-emerald-500' : 'bg-sky-500'}`}
       >
-        {resting ? 'ACTIVE' : 'REST'}
+        {notStarted ? 'START' : resting ? 'ACTIVE' : 'REST'}
       </button>
       {onFinish && (
         <button type="button" onClick={onFinish} className="min-h-16 rounded-xl bg-zinc-800 px-4 font-semibold">

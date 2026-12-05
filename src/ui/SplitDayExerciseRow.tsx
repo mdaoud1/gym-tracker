@@ -1,25 +1,29 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { Exercise, SplitDayExercise } from '../data/index.ts'
 import { stepTarget, type SplitTargetField, type SplitTargets } from '../domain/index.ts'
 import { iconButton } from './splitShared.tsx'
+import type { DragHandleProps } from './useDragReorder.ts'
 
-/** One exercise on a split day: name (marked if archived), move up/down, remove, and target sets × reps. */
+/**
+ * One exercise on a split day: name (marked if archived; press and hold it, then slide, to move the
+ * exercise), remove, and target sets × reps.
+ */
 export function SplitDayExerciseRow({
   item,
   exercise,
-  isFirst,
-  isLast,
+  dragHandle,
+  dragStyle,
+  isDragging,
   onTargets,
-  onMove,
   onRemove,
 }: {
   item: SplitDayExercise
   /** The exercise as the library has it now, when loaded. */
   exercise: Exercise | undefined
-  isFirst: boolean
-  isLast: boolean
+  dragHandle: DragHandleProps
+  dragStyle: CSSProperties | undefined
+  isDragging: boolean
   onTargets: (targets: SplitTargets) => void
-  onMove: (offset: -1 | 1) => void
   onRemove: () => void
 }) {
   const name = exercise?.name ?? item.exerciseName
@@ -30,20 +34,17 @@ export function SplitDayExerciseRow({
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg bg-zinc-950 p-3 ring-1 ring-zinc-800">
-      <div className="flex items-center gap-2">
+    <li
+      style={dragStyle}
+      className={`flex flex-col gap-2 rounded-lg bg-zinc-950 p-3 ring-1 ${isDragging ? 'shadow-xl shadow-black/60 ring-emerald-500' : 'ring-zinc-800'}`}
+    >
+      <div {...dragHandle} className="flex items-center gap-2 select-none [-webkit-touch-callout:none]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <p className={`truncate font-medium ${archived ? 'text-zinc-400' : ''}`}>{name}</p>
           {archived && (
             <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
           )}
         </div>
-        <button type="button" aria-label={`Move ${name} up`} disabled={isFirst} onClick={() => onMove(-1)} className={iconButton}>
-          ↑
-        </button>
-        <button type="button" aria-label={`Move ${name} down`} disabled={isLast} onClick={() => onMove(1)} className={iconButton}>
-          ↓
-        </button>
         <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={`${iconButton} text-red-400`}>
           ✕
         </button>

@@ -122,8 +122,8 @@ export type TodayPlan<S, D> =
   | { kind: 'no-split-days'; split: S }
   | { kind: 'next'; split: S; day: D }
 
-/** The Rest/Active timer's current phase. */
-export type TimerPhase = 'active' | 'rest'
+/** The Rest/Active timer's current phase. `idle`: a new workout's timer, not started until the first tap. */
+export type TimerPhase = 'idle' | 'active' | 'rest'
 
 /** Timer state as stored on the workout. Totals cover closed phases only. */
 export type TimerState = {

@@ -8,7 +8,16 @@ import { WorkoutScreen } from './WorkoutScreen.tsx'
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
 /** Finished workouts newest first; tapping one opens it in the workout screen in finished mode. */
-export function HistoryScreen({ history, library }: { history: WorkoutHistory; library: ExerciseLibrary }) {
+export function HistoryScreen({
+  history,
+  library,
+  onWorkoutDeleted,
+}: {
+  history: WorkoutHistory
+  library: ExerciseLibrary
+  /** A finished workout was deleted from History. */
+  onWorkoutDeleted: () => void
+}) {
   const [open, setOpen] = useState<
     { status: 'loading'; id: string } | { status: 'error'; id: string } | { status: 'ready'; workout: Workout } | null
   >(null)
@@ -41,7 +50,16 @@ export function HistoryScreen({ history, library }: { history: WorkoutHistory; l
         <button type="button" onClick={back} className="min-h-11 self-start font-semibold text-emerald-400">
           ‹ History
         </button>
-        <WorkoutScreen key={open.workout.id} workout={open.workout} repository={workoutRepository} library={library} />
+        <WorkoutScreen
+          key={open.workout.id}
+          workout={open.workout}
+          repository={workoutRepository}
+          library={library}
+          onDeleted={() => {
+            back()
+            onWorkoutDeleted()
+          }}
+        />
       </div>
     )
   }

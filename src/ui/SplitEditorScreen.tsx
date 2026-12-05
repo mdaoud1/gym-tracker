@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import type { Exercise, Split, SplitDay, SplitWriteError } from '../data/index.ts'
 import { validateSplitTargets, validName, type SplitTargets } from '../domain/index.ts'
 import { SplitDayExerciseRow } from './SplitDayExerciseRow.tsx'
+import { useDragReorder, type DragHandleProps } from './useDragReorder.ts'
 import {
   button,
   exerciseErrorMessages,
-  iconButton,
   NameForm,
   RenameForm,
   splitDayErrorMessages,
@@ -46,6 +46,15 @@ export function SplitEditor({
     if (!result.ok) setDeleteError(`Couldn't delete “${day.name}”. ${splitDayErrorMessages[result.error]}`)
   }
 
+  const dayReorder = useDragReorder<HTMLOListElement>((from, to) => {
+    const moved = split.days[from]
+    if (!moved) return
+    setDeleteError(null)
+    void actions.moveSplitDay(split.id, moved.id, to - from).then((result) => {
+      if (!result.ok) setDeleteError(`Couldn't move “${moved.name}”. ${splitDayErrorMessages[result.error]}`)
+    })
+  })
+
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
@@ -76,16 +85,16 @@ export function SplitEditor({
       {split.days.length === 0 ? (
         <p className="text-zinc-400">No split days yet. Add one, like Push, Pull or Legs.</p>
       ) : (
-        <ol className="flex flex-col gap-3">
+        <ol ref={dayReorder.listRef} className="flex flex-col gap-3">
           {split.days.map((day, index) => (
             <SplitDayRow
               key={day.id}
               day={day}
               number={index + 1}
-              isFirst={index === 0}
-              isLast={index === split.days.length - 1}
+              dragHandle={dayReorder.handleProps(index)}
+              dragStyle={dayReorder.itemStyle(index)}
+              isDragging={dayReorder.draggingIndex === index}
               onRename={(name) => actions.renameSplitDay(split.id, day.id, name)}
-              onMove={(offset) => actions.moveSplitDay(split.id, day.id, offset)}
               onDelete={() => void handleDelete(day)}
               exercisesById={exercisesById}
               onAddExercise={() => onAddExercise(day.id)}
@@ -103,10 +112,10 @@ export function SplitEditor({
 function SplitDayRow({
   day,
   number,
-  isFirst,
-  isLast,
+  dragHandle,
+  dragStyle,
+  isDragging,
   onRename,
-  onMove,
   onDelete,
   exercisesById,
   onAddExercise,
@@ -116,15 +125,16 @@ function SplitDayRow({
 }: {
   day: SplitDay
   number: number
-  isFirst: boolean
-  isLast: boolean
+  /** Press and hold the day's header, then slide, to move the split day. */
+  dragHandle: DragHandleProps
+  dragStyle: CSSProperties | undefined
+  isDragging: boolean
   onRename: (name: string) => Promise<SplitChangeResult>
-  onMove: (offset: -1 | 1) => Promise<SplitChangeResult>
   onDelete: () => void
   exercisesById: ReadonlyMap<string, Exercise>
   onAddExercise: () => void
   onTargets: (splitDayExerciseId: string, targets: SplitTargets) => Promise<SplitChangeResult>
-  onMoveExercise: (splitDayExerciseId: string, offset: -1 | 1) => Promise<SplitChangeResult>
+  onMoveExercise: (splitDayExerciseId: string, offset: number) => Promise<SplitChangeResult>
   onRemoveExercise: (splitDayExerciseId: string) => Promise<SplitChangeResult>
 }) {
   const [mode, setMode] = useState<Mode>('view')
@@ -144,8 +154,16 @@ function SplitDayRow({
     if (!result.ok) setError(result.error)
   }
 
+  const exerciseReorder = useDragReorder<HTMLOListElement>((from, to) => {
+    const moved = day.exercises[from]
+    if (moved) void runExercise(() => onMoveExercise(moved.id, to - from))
+  })
+
   return (
-    <li className="flex flex-col gap-3 rounded-xl bg-zinc-900 p-4 ring-1 ring-zinc-800">
+    <li
+      style={dragStyle}
+      className={`flex flex-col gap-3 rounded-xl bg-zinc-900 p-4 ring-1 ${isDragging ? 'shadow-xl shadow-black/60 ring-emerald-500' : 'ring-zinc-800'}`}
+    >
       {mode === 'rename' ? (
         <RenameForm
           initial={day.name}
@@ -157,46 +175,28 @@ function SplitDayRow({
           onCancel={() => setMode('view')}
         />
       ) : (
-        <div className="flex items-center gap-2">
+        <div {...dragHandle} className="flex min-h-11 items-center gap-2 select-none [-webkit-touch-callout:none]">
           <span className="w-6 shrink-0 text-sm font-semibold text-zinc-500">{number}</span>
           <p className="min-w-0 flex-1 truncate text-lg font-semibold">{day.name}</p>
-          <button
-            type="button"
-            aria-label={`Move ${day.name} up`}
-            disabled={isFirst}
-            onClick={() => void run(() => onMove(-1))}
-            className={iconButton}
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            aria-label={`Move ${day.name} down`}
-            disabled={isLast}
-            onClick={() => void run(() => onMove(1))}
-            className={iconButton}
-          >
-            ↓
-          </button>
         </div>
       )}
 
       {day.exercises.length === 0 ? (
         <p className="text-sm text-zinc-400">No exercises yet.</p>
       ) : (
-        <ol className="flex flex-col gap-2">
+        <ol ref={exerciseReorder.listRef} className="flex flex-col gap-2">
           {day.exercises.map((item, index) => (
             <SplitDayExerciseRow
               key={item.id}
               item={item}
               exercise={exercisesById.get(item.exerciseId)}
-              isFirst={index === 0}
-              isLast={index === day.exercises.length - 1}
+              dragHandle={exerciseReorder.handleProps(index)}
+              dragStyle={exerciseReorder.itemStyle(index)}
+              isDragging={exerciseReorder.draggingIndex === index}
               onTargets={(targets) => {
                 if (!validateSplitTargets(targets).ok) return setExerciseError(TARGET_ERROR)
                 void runExercise(() => onTargets(item.id, targets))
               }}
-              onMove={(offset) => void runExercise(() => onMoveExercise(item.id, offset))}
               onRemove={() => void runExercise(() => onRemoveExercise(item.id))}
             />
           ))}

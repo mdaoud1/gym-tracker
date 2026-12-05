@@ -95,8 +95,10 @@ export type WorkoutRepository = {
    */
   start(splitDayId: string | null, startedAt: string): Promise<StartWorkoutResult>
   /**
-   * Inserts a set under its client-generated id. Retry-safe: when a set with that id already exists, the
-   * earlier attempt reached the server and this counts as success. `invalid-input` for values the database
+   * Inserts a set under its client-generated id at its set number; the sets at or after that number move
+   * down one (how a warm-up goes before the working sets, see `newSetNumber`). Retry-safe: when a set with
+   * that id already exists, the earlier attempt reached the server and this counts as success (nothing
+   * moves again). `invalid-input` for values the database
    * refuses (see `validateSetInput`); `not-found` when the workout exercise isn't the user's.
    */
   logSet(set: NewWorkoutSet): Promise<WorkoutWriteResult>
@@ -143,4 +145,6 @@ export type WorkoutRepository = {
   saveNotes(workoutId: string, notes: string | null): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
+  /** Deletes a finished workout with its exercises and sets. `not-found` if missing or in progress. */
+  deleteFinished(workoutId: string): Promise<WorkoutWriteResult>
 }

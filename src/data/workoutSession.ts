@@ -40,7 +40,8 @@
 //   again meanwhile it refuses (`unsaved`) and the workout stays in progress. Otherwise it closes the open
 //   phase with `finishTimer` and calls `repository.finish` directly (not queued, so a failure is reported
 //   instead of retried in the background), using one `now` for the end time and the totals.
-// - Discard: `discard()` stops the queue (no more retries), drops pending writes and deletes the workout.
+// - Discard: `discard()` stops the queue (no more retries), drops pending writes and deletes the workout
+//   (discards it while in progress, deletes it once finished).
 //   If the delete fails, the snapshot shows only what was saved and the session carries on.
 // - `dispose()` stops the session for good: pending writes are dropped and no timer is left.
 //
@@ -50,7 +51,7 @@
 // is forgotten (no timers left) and the next open starts fresh from the loaded workout.
 //
 // Nothing is persisted locally: unsaved writes are lost if the app is killed.
-import { newSetCompletedAt, nextSetNumber, renumberSets, validateSetInput, type SetInput, type SetInputFailure } from '../domain/index.ts'
+import { newSetCompletedAt, newSetNumber, renumberSets, validateSetInput, withSetInserted, type SetInput, type SetInputFailure } from '../domain/index.ts'
 import { isInProgress, moveItem, nextPosition } from '../domain/index.ts'
 import { finishTimer, toggleTimer } from '../domain/index.ts'
 import type {
@@ -136,10 +137,11 @@ export type WorkoutSession = {
   /** Removes a workout exercise with its sets (the UI confirms first when it has sets). */
   removeExercise(workoutExerciseId: string): void
   /**
-   * Moves a workout exercise one place up (−1) or down (+1), renumbering positions 0..n−1, and saves the
-   * full order. False (nothing changed or saved) when it can't move that way.
+   * Moves a workout exercise `offset` places (negative is up; a drag can move it several places at once),
+   * renumbering positions 0..n−1, and saves the full order. False (nothing changed or saved) when it
+   * can't move that way.
    */
-  moveExercise(workoutExerciseId: string, offset: -1 | 1): boolean
+  moveExercise(workoutExerciseId: string, offset: number): boolean
   /** Flips the Rest/Active phase now (closing the open phase into its total) and saves the timer state. */
   toggleTimer(): void
   /** Sets the workout's notes (blank = none) and saves them; does nothing when they're unchanged. */
@@ -150,8 +152,9 @@ export type WorkoutSession = {
    */
   finish(): Promise<FinishResult>
   /**
-   * Stops the queue (no more retries), drops pending writes and deletes the in-progress workout. On
-   * failure the workout shows only what was saved, and the session carries on.
+   * Stops the queue (no more retries), drops pending writes and deletes the workout: a discard while in
+   * progress, a delete once finished. On failure the workout shows only what was saved, and the session
+   * carries on.
    */
   discard(): Promise<WorkoutWriteResult>
   /** Stops the session for good: pending writes are dropped and no timer is left. */
@@ -409,11 +412,12 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
       const id = deps.newId()
       const completedAt = newSetCompletedAt(state.workout, deps.now().toISOString())
       const values = { weightLb: input.weightLb, reps: input.reps, rpe: input.rpe, isWarmup: input.isWarmup }
-      // Numbered after the sets it follows, wherever it is replayed.
+      // Numbered against the sets it is replayed on: a working set at the end, a warm-up before the first
+      // working set (moving the working sets down), as the database's log_set does.
       const apply = (workout: Workout) =>
         withExercise(workout, workoutExerciseId, (item) => ({
           ...item,
-          sets: [...item.sets, { id, setNumber: nextSetNumber(item.sets), ...values, completedAt }],
+          sets: withSetInserted(item.sets, { id, setNumber: newSetNumber(item.sets, values.isWarmup), ...values, completedAt }),
         }))
       enqueue({
         target: { kind: 'set', id },
@@ -568,8 +572,9 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
 
     async discard() {
       dropPending()
+      const { id } = state.workout
       try {
-        return await deps.repository.discard(state.workout.id)
+        return await (isInProgress(saved) ? deps.repository.discard(id) : deps.repository.deleteFinished(id))
       } catch {
         return { ok: false, error: 'unknown' }
       }
