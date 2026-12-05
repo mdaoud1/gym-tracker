@@ -37,11 +37,11 @@ export function setPrs(history: readonly HistorySet[], isCompound: boolean): Set
 
   return ordered.map((set) => {
     const achieved = achievedBySetId.get(set.id) ?? []
+    const current = achieved.filter((type) => holderIdByPrSlot.get(prSlot(type, set)) === set.id)
     const held = achieved.filter(
-      (type) =>
-        (isCompound && type === 'oneRepMax') || holderIdByPrSlot.get(prSlot(type, set)) === set.id,
+      (type) => current.includes(type) || (isCompound && type === 'oneRepMax'),
     )
-    return { set, achieved, held, badge: held[0] ?? null }
+    return { set, achieved, held, current, badge: held[0] ?? null }
   })
 }
 

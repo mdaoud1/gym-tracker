@@ -25,6 +25,22 @@ export type {
   WeightStepDirection,
 } from './types.ts'
 export { MAX_WEIGHT_LB, MIN_WEIGHT_LB, prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export type {
+  BodyWeightInput,
+  BodyWeightInputFailure,
+  BodyWeightInputFailureReason,
+  BodyWeightInputField,
+  BodyWeightInputValidation,
+} from './types.ts'
+export { validateBodyWeightInput } from './bodyWeightInput.ts'
+export type { BodyWeightPoint } from './types.ts'
+export {
+  bodyWeightOn,
+  bodyWeightSeries,
+  bodyWeightsNewestFirst,
+  latestBodyWeight,
+  withBodyWeightSaved,
+} from './bodyWeightSeries.ts'
 export type { WeightHint } from './weightHint.ts'
 export { weightHint } from './weightHint.ts'
 export { newSetCompletedAt, newSetNumber, nextSetNumber, renumberSets, withSetInserted } from './setNumbers.ts'

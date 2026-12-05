@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prList, type HistorySet } from './index.ts'
+import { prList, setPrs, type HistorySet, type PrList, type PrType, type SetSummary } from './index.ts'
 import { setsInOrder } from './testing/builders.ts'
 
 const ISOLATION = false
@@ -112,5 +112,52 @@ describe('PR list: warm-ups', () => {
       mostReps: [],
       oneRepMaxHistory: [],
     })
+  })
+})
+
+describe('PR list agrees with the set badges', () => {
+  /** `type:weight×reps@completedAt` for each current record, from either side. */
+  function currentFromPrList(list: PrList): string[] {
+    const key = (type: PrType, s: SetSummary) => `${type}:${s.weightLb}x${s.reps}@${s.completedAt}`
+    return [
+      ...(list.oneRepMax ? [key('oneRepMax', list.oneRepMax)] : []),
+      ...(list.heaviest ? [key('heaviest', list.heaviest)] : []),
+      ...list.mostReps.map((s) => key('mostReps', s)),
+    ].sort()
+  }
+
+  function currentFromSetPrs(history: HistorySet[], isCompound: boolean): string[] {
+    return setPrs(history, isCompound)
+      .flatMap(({ set, current }) => current.map((type) => `${type}:${set.weightLb}x${set.reps}@${set.completedAt}`))
+      .sort()
+  }
+
+  const mixedHistory = () =>
+    setsInOrder(
+      { weightLb: 95, reps: 8, isWarmup: true },
+      { weightLb: 185, reps: 5 },
+      { weightLb: 185, reps: 6 },
+      { weightLb: 225, reps: 1 },
+      { weightLb: 205, reps: 3 },
+      { weightLb: 205, reps: 4 },
+      { weightLb: 245, reps: 1 },
+      { weightLb: 235, reps: 1 },
+      { weightLb: 185, reps: 4 },
+    )
+
+  it('isolation: every set the list names holds that type, and every holder is listed', () => {
+    const history = mixedHistory()
+
+    expect(currentFromPrList(prList(history, ISOLATION))).toEqual(currentFromSetPrs(history, ISOLATION))
+  })
+
+  it('compound with a beaten 1RM: only the current 1RM holder is listed as current', () => {
+    const history = mixedHistory()
+    const list = prList(history, COMPOUND)
+
+    expect(currentFromPrList(list)).toEqual(currentFromSetPrs(history, COMPOUND))
+    // The beaten 225 single keeps its badge as history but is not the current 1RM.
+    expect(list.oneRepMax).toEqual(summary(history[6]))
+    expect(list.oneRepMaxHistory).toEqual([summary(history[3]), summary(history[6])])
   })
 })

@@ -25,7 +25,7 @@ export const setInputClass =
   'min-h-11 w-full min-w-0 rounded-lg bg-zinc-950 text-center text-base font-semibold ring-1 ring-zinc-800 outline-none focus:ring-emerald-500 aria-invalid:ring-red-500'
 
 /** Empty or unparseable text becomes NaN, which validation refuses. A decimal comma is accepted. */
-function toNumber(text: string): number {
+export function toNumber(text: string): number {
   return text.trim() === '' ? Number.NaN : Number(text.replace(',', '.'))
 }
 

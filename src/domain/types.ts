@@ -63,6 +63,11 @@ export type SetPrs = {
   achieved: PrType[]
   /** The PR types it still holds (beaten ones dropped; compound 1RMs kept), in badge priority order. */
   held: PrType[]
+  /**
+   * The held types this set is still the current record for, in badge priority order. Differs
+   * from `held` only for a compound 1RM a later heavier single beat (kept as history, not current).
+   */
+  current: PrType[]
   /** The single badge to show: the highest-priority held type, or null. */
   badge: PrType | null
 }
@@ -159,6 +164,32 @@ export type SetInputFailure = {
 
 /** Either ok, or every failure found (one per field at most). */
 export type SetInputValidation = { ok: true } | { ok: false; failures: SetInputFailure[] }
+
+/** One body-weight chart point. `measuredOn` is a calendar date, `YYYY-MM-DD` (no time zone). */
+export type BodyWeightPoint = {
+  measuredOn: string
+  weightLb: number
+}
+
+/** What the user enters to log their body weight. */
+export type BodyWeightInput = {
+  /** Calendar date, `YYYY-MM-DD`. */
+  measuredOn: string
+  weightLb: number
+}
+
+export type BodyWeightInputField = 'weight' | 'measuredOn'
+
+/** Why a field was rejected. */
+export type BodyWeightInputFailureReason = 'outOfRange' | 'tooManyDecimals' | 'notADate' | 'inFuture'
+
+export type BodyWeightInputFailure = {
+  field: BodyWeightInputField
+  reason: BodyWeightInputFailureReason
+}
+
+/** Either ok, or every failure found (one per field at most). */
+export type BodyWeightInputValidation = { ok: true } | { ok: false; failures: BodyWeightInputFailure[] }
 
 /** Which weight button was tapped: + is up, − is down. */
 export type WeightStepDirection = 'up' | 'down'

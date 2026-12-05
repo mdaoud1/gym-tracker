@@ -4,7 +4,7 @@ import type { Exercise } from '../data/index.ts'
 import { ExerciseFormScreen, blankInput } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
-import { heaviestEver, historyWithViewedWorkout, isInProgress, lastTime } from '../domain/index.ts'
+import { heaviestEver, historyWithViewedWorkout, isInProgress, lastTime, setPrs, type SetPrs } from '../domain/index.ts'
 import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
@@ -56,12 +56,21 @@ export function WorkoutScreen({
     repository,
     workout.exercises.map((item) => item.exerciseId),
   )
-  /** Last time and Heaviest ever from the loaded history plus this workout's current sets; null until loaded. */
-  function historyLines(exerciseId: string): ExerciseHistoryLines | null {
+  /**
+   * Last time, Heaviest ever and each set's PRs from the loaded history plus this workout's current sets
+   * (pending and not-saved ones included); null until loaded.
+   */
+  function historyView(
+    exerciseId: string,
+    isCompound: boolean,
+  ): { lines: ExerciseHistoryLines; prsBySetId: Map<string, SetPrs> } | null {
     const loaded = history.status === 'ready' ? history.byExercise[exerciseId] : undefined
     if (loaded === undefined) return null
     const merged = historyWithViewedWorkout(loaded, workout, exerciseId)
-    return { lastTime: lastTime(merged, workout), heaviestEver: heaviestEver(merged) }
+    return {
+      lines: { lastTime: lastTime(merged, workout), heaviestEver: heaviestEver(merged) },
+      prsBySetId: new Map(setPrs(merged, isCompound).map((prs) => [prs.set.id, prs])),
+    }
   }
   return (
     <section className="flex flex-col gap-3">
@@ -97,24 +106,28 @@ export function WorkoutScreen({
         <p className="text-zinc-400">No exercises in this workout yet.</p>
       ) : (
         <ul ref={reorder.listRef} className="flex flex-col gap-3">
-          {workout.exercises.map((item, index) => (
-            <WorkoutExerciseCard
-              key={item.id}
-              item={item}
-              history={historyLines(item.exerciseId)}
-              onLogSet={(input) => session.logSet(item.id, input)}
-              onEditSet={(setId, input) => session.editSet(setId, input)}
-              onDeleteSet={(setId) => session.deleteSet(setId)}
-              isNotSaved={(target) => isNotSaved(state, target)}
-              onRetryNow={session.retryNow}
-              dragHandle={reorder.handleProps(index)}
-              dragStyle={reorder.itemStyle(index)}
-              isDragging={reorder.draggingIndex === index}
-              expanded={item.id === expandedId}
-              onToggleExpanded={() => setExpandedId((current) => (current === item.id ? null : item.id))}
-              onRemove={() => session.removeExercise(item.id)}
-            />
-          ))}
+          {workout.exercises.map((item, index) => {
+            const view = historyView(item.exerciseId, item.isCompound)
+            return (
+              <WorkoutExerciseCard
+                key={item.id}
+                item={item}
+                history={view?.lines ?? null}
+                prsBySetId={view?.prsBySetId}
+                onLogSet={(input) => session.logSet(item.id, input)}
+                onEditSet={(setId, input) => session.editSet(setId, input)}
+                onDeleteSet={(setId) => session.deleteSet(setId)}
+                isNotSaved={(target) => isNotSaved(state, target)}
+                onRetryNow={session.retryNow}
+                dragHandle={reorder.handleProps(index)}
+                dragStyle={reorder.itemStyle(index)}
+                isDragging={reorder.draggingIndex === index}
+                expanded={item.id === expandedId}
+                onToggleExpanded={() => setExpandedId((current) => (current === item.id ? null : item.id))}
+                onRemove={() => session.removeExercise(item.id)}
+              />
+            )
+          })}
         </ul>
       )}
       <AddExerciseControl

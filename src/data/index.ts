@@ -18,6 +18,8 @@ export type {
 export type {
   BodyWeight,
   BodyWeightRepository,
+  DeleteBodyWeightError,
+  DeleteBodyWeightResult,
   SaveBodyWeightError,
   SaveBodyWeightResult,
 } from './bodyWeightRepository.ts'
