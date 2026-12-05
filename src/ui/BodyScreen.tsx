@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { BodyWeight } from '../data/index.ts'
+import type { BodyWeight, DeleteBodyWeightResult } from '../data/index.ts'
 import {
   MAX_WEIGHT_LB,
   validateBodyWeightInput,
@@ -51,7 +51,7 @@ export function BodyScreen({ bodyWeights }: { bodyWeights: BodyWeights }) {
         <>
           <LogForm entries={bodyWeights.entries} save={bodyWeights.save} />
           {/* The trend chart goes here (ticket 06). */}
-          <EntryList entries={bodyWeights.entries} />
+          <EntryList entries={bodyWeights.entries} remove={bodyWeights.remove} />
         </>
       )}
     </div>
@@ -161,23 +161,93 @@ function LogForm({
   )
 }
 
-function EntryList({ entries }: { entries: readonly BodyWeight[] }) {
+function EntryList({
+  entries,
+  remove,
+}: {
+  entries: readonly BodyWeight[]
+  remove: (id: string) => Promise<DeleteBodyWeightResult>
+}) {
   if (entries.length === 0) return <p className="text-zinc-400">No body weights yet. Log one above.</p>
   const newestFirst = [...entries].sort((a, b) => (a.measuredOn < b.measuredOn ? 1 : a.measuredOn > b.measuredOn ? -1 : 0))
   return (
     <ul className="flex flex-col gap-2">
       {newestFirst.map((entry) => (
-        <li
-          key={entry.measuredOn}
-          className="flex min-h-11 items-center justify-between gap-2 rounded-lg bg-zinc-900 px-3 py-2 ring-1 ring-zinc-800"
-        >
-          <span className="min-w-0 truncate text-sm text-zinc-400">{formatDay(entry.measuredOn)}</span>
-          {/* A delete action joins the weight on the right (ticket 05). */}
-          <span className="flex shrink-0 items-center gap-2">
-            <span className="font-semibold">{entry.weightLb} lb</span>
-          </span>
-        </li>
+        <EntryRow key={entry.measuredOn} entry={entry} remove={remove} />
       ))}
     </ul>
+  )
+}
+
+/** One entry; Delete asks for an inline confirmation first, and a failed delete shows inline with a retry. */
+function EntryRow({ entry, remove }: { entry: BodyWeight; remove: (id: string) => Promise<DeleteBodyWeightResult> }) {
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function confirmDelete() {
+    if (deleting) return
+    setDeleting(true)
+    setFailed(false)
+    const result = await remove(entry.id).catch(() => ({ ok: false }))
+    // On success the row unmounts; only a failure needs state.
+    if (!result.ok) {
+      setDeleting(false)
+      setFailed(true)
+    }
+  }
+
+  return (
+    <li className="flex flex-col gap-2 rounded-lg bg-zinc-900 px-3 py-2 ring-1 ring-zinc-800">
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-sm text-zinc-400">{formatDay(entry.measuredOn)}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="font-semibold">{entry.weightLb} lb</span>
+          {!confirming && (
+            <button
+              type="button"
+              aria-label={`Delete ${formatDay(entry.measuredOn)}`}
+              onClick={() => setConfirming(true)}
+              className="min-h-11 min-w-11 rounded-lg px-2 text-sm font-semibold text-red-400"
+            >
+              Delete
+            </button>
+          )}
+        </span>
+      </div>
+      {confirming && (
+        <div role="alertdialog" aria-label="Delete body weight" className="flex flex-col gap-2">
+          <p className="text-sm">
+            Delete {entry.weightLb} lb on {formatDay(entry.measuredOn)}?
+          </p>
+          {failed && (
+            <p role="alert" className="text-xs text-red-400">
+              Couldn't delete. Check your connection and tap Delete to try again.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => {
+                setConfirming(false)
+                setFailed(false)
+              }}
+              className={`${button} flex-1 bg-zinc-800`}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void confirmDelete()}
+              className={`${button} flex-1 bg-red-500 text-zinc-950`}
+            >
+              {deleting ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   )
 }

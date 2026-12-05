@@ -122,6 +122,43 @@ describe('body weights', () => {
     expect(data ?? []).toEqual([])
   })
 
+  it('a deleted body weight is no longer listed', async () => {
+    await aRepo.save(day2, 179)
+    const saved = await aRepo.save(day1, 180)
+    if (!saved.ok) throw new Error('setup save failed')
+
+    expect(await aRepo.delete(saved.entry.id)).toEqual({ ok: true })
+    expect(await aRepo.list()).toEqual([{ id: expect.any(String), measuredOn: day2, weightLb: 179 }])
+  })
+
+  it('deleting an entry that is already gone is ok', async () => {
+    const saved = await aRepo.save(day1, 180)
+    if (!saved.ok) throw new Error('setup save failed')
+
+    await aRepo.delete(saved.entry.id)
+    expect(await aRepo.delete(saved.entry.id)).toEqual({ ok: true })
+    expect(await aRepo.list()).toEqual([])
+  })
+
+  it("B cannot delete A's body weight through the repository", async () => {
+    const saved = await aRepo.save(day1, 180)
+    if (!saved.ok) throw new Error('setup save failed')
+
+    await bRepo.delete(saved.entry.id)
+
+    expect(await aRepo.list()).toEqual([{ id: saved.entry.id, measuredOn: day1, weightLb: 180 }])
+  })
+
+  it('a signed-out client cannot delete a body weight', async () => {
+    const saved = await aRepo.save(day1, 180)
+    if (!saved.ok) throw new Error('setup save failed')
+
+    const result = await createSupabaseBodyWeightRepository(newTestClient()).delete(saved.entry.id)
+
+    expect(result).toEqual({ ok: false, error: 'not-signed-in' })
+    expect(await aRepo.list()).toEqual([{ id: saved.entry.id, measuredOn: day1, weightLb: 180 }])
+  })
+
   it('a signed-out client cannot save a body weight', async () => {
     const result = await createSupabaseBodyWeightRepository(newTestClient()).save(day1, 180)
 

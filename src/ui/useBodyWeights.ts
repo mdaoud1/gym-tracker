@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { BodyWeight, BodyWeightRepository, SaveBodyWeightResult } from '../data/index.ts'
+import type { BodyWeight, BodyWeightRepository, DeleteBodyWeightResult, SaveBodyWeightResult } from '../data/index.ts'
 
 export type BodyWeights =
   | { status: 'loading' }
@@ -10,9 +10,11 @@ export type BodyWeights =
       entries: BodyWeight[]
       /** Logs a weight for a date (replacing that date's entry) and updates `entries` in place on success. */
       save: (measuredOn: string, weightLb: number) => Promise<SaveBodyWeightResult>
+      /** Deletes an entry and removes it from `entries` on success. */
+      remove: (id: string) => Promise<DeleteBodyWeightResult>
     }
 
-/** Loads the signed-in user's body weights, with a retry on failure, and saves new ones. */
+/** Loads the signed-in user's body weights, with a retry on failure, saves new ones and deletes them. */
 export function useBodyWeights(repository: BodyWeightRepository): BodyWeights {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; entries: BodyWeight[] }>(
@@ -48,7 +50,22 @@ export function useBodyWeights(repository: BodyWeightRepository): BodyWeights {
     [repository],
   )
 
+  const remove = useCallback(
+    async (id: string) => {
+      const result = await repository.delete(id)
+      if (result.ok) {
+        setState((current) =>
+          current.status === 'ready'
+            ? { status: 'ready', entries: current.entries.filter((entry) => entry.id !== id) }
+            : current,
+        )
+      }
+      return result
+    },
+    [repository],
+  )
+
   if (state.status === 'error') return { status: 'error', retry }
   if (state.status === 'loading') return state
-  return { status: 'ready', entries: state.entries, save }
+  return { status: 'ready', entries: state.entries, save, remove }
 }

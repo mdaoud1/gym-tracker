@@ -1,7 +1,9 @@
 import type { BodyWeight, BodyWeightRepository } from '../bodyWeightRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import type { Tables } from './database.types.ts'
-import { signedInUserId } from './repositoryHelpers.ts'
+import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './repositoryHelpers.ts'
+
+const NOT_FOUND_CODES = new Set([INVALID_UUID_CODE])
 
 // Postgres errors that mean the weight itself is bad:
 // check_violation (weight_lb must be > 0) and numeric_value_out_of_range (beyond numeric(6, 2)).
@@ -42,6 +44,14 @@ export function createSupabaseBodyWeightRepository(client: GymSupabaseClient): B
         .order('measured_on', { ascending: true })
       if (error) throw new Error(`Could not load body weights: ${error.message}`)
       return data.map(toBodyWeight)
+    },
+
+    async delete(id) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+      // RLS hides other users' rows, so a delete of one is a no-op, the same as an entry that's already gone.
+      const { error } = await client.from('body_weights').delete().eq('id', id)
+      if (error) return { ok: false, error: notFoundOrUnknown(error, NOT_FOUND_CODES) }
+      return { ok: true }
     },
   }
 }
