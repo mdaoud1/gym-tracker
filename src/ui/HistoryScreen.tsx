@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { workoutRepository, type FinishedWorkoutSummary, type Workout } from '../data/index.ts'
 import { formatDuration } from '../domain/index.ts'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { WorkoutHistory } from './useWorkoutHistory.ts'
 import { WorkoutScreen } from './WorkoutScreen.tsx'
-
-const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
 /** Finished workouts newest first; tapping one opens it in the workout screen in finished mode. */
 export function HistoryScreen({
@@ -72,20 +73,11 @@ export function HistoryScreen({
           Couldn't open that workout. Check your connection and try again.
         </p>
       )}
-      {history.status === 'loading' && <p className="text-zinc-400">Loading workouts…</p>}
-      {history.status === 'error' && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your workouts. Check your connection and try again.
-          </p>
-          <button type="button" onClick={history.retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
-      )}
+      {history.status === 'loading' && <Loading what="workouts" />}
+      {history.status === 'error' && <LoadError what="your workouts" retry={history.retry} />}
       {history.status === 'ready' &&
         (history.summaries.length === 0 ? (
-          <p className="text-zinc-400">No finished workouts yet. Finish one and it shows up here.</p>
+          <EmptyState message="No finished workouts yet. Finish one and it shows up here." />
         ) : (
           <ul className="flex flex-col gap-2">
             {history.summaries.map((summary) => (

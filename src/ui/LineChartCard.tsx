@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fittedDomain } from './chartDomain.ts'
+import { EmptyState } from './EmptyState.tsx'
 
 /** One chart point: `x` is a time in epoch ms, `y` a value in lb. */
 export type ChartPoint = { id: string; x: number; y: number }
@@ -28,7 +29,7 @@ export function LineChartCard<P extends ChartPoint>(props: {
 
   const firstPoint = points[0]
   const lastPoint = points[points.length - 1]
-  if (firstPoint === undefined || lastPoint === undefined) return <p className="text-zinc-400">{props.emptyText}</p>
+  if (firstPoint === undefined || lastPoint === undefined) return <EmptyState message={props.emptyText} />
 
   const selected = points.find((point) => point.id === selectedId) ?? lastPoint
   const select = (index: unknown) => {
