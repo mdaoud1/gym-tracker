@@ -6,8 +6,9 @@ import { SplitList } from './SplitListScreen.tsx'
 import { addExerciseErrorMessages } from './splitShared.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
+import { scrollLayer } from './scrollLayer.ts'
 
-const layer = 'absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950'
+const layer = `${scrollLayer} bg-zinc-950`
 
 /** Where the exercise picker is adding to. */
 type PickerTarget = { splitId: string; splitDayId: string }
@@ -56,7 +57,7 @@ export function SplitsScreen({
 
   return (
     <div className="absolute inset-0">
-      <div inert={pickerDay !== undefined} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div inert={pickerDay !== undefined} className={scrollLayer}>
         {splits.status === 'ready' && openSplit ? (
           <SplitEditor
             split={openSplit}

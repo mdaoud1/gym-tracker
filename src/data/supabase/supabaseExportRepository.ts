@@ -1,9 +1,25 @@
+import type { TimerPhase } from '../../domain/index.ts'
 import type { ExportFetchError, ExportRepository } from '../exportRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 import type { Database } from './database.types.ts'
 
 type TableName = keyof Database['public']['Tables']
 type Row<T extends TableName> = Database['public']['Tables'][T]['Row']
+
+// Every table in the export, fetched in parallel.
+const EXPORT_TABLES = [
+  'profiles',
+  'exercises',
+  'splits',
+  'split_days',
+  'split_day_exercises',
+  'workouts',
+  'workout_exercises',
+  'sets',
+  'body_weights',
+] as const satisfies readonly TableName[]
+
+type FetchedTables = { [T in (typeof EXPORT_TABLES)[number]]: Row<T>[] }
 
 // Supabase's API returns at most 1000 rows per request by default.
 const DEFAULT_PAGE_SIZE = 1000
@@ -57,32 +73,18 @@ export function createSupabaseExportRepository(
         const user = data.session?.user
         if (!user) throw new FetchFailed('unknown')
 
-        const [profiles, exercises, splits, splitDays, splitDayExercises, workouts, workoutExercises, sets, bodyWeights] =
-          await Promise.all([
-            selectAll('profiles'),
-            selectAll('exercises'),
-            selectAll('splits'),
-            selectAll('split_days'),
-            selectAll('split_day_exercises'),
-            selectAll('workouts'),
-            selectAll('workout_exercises'),
-            selectAll('sets'),
-            selectAll('body_weights'),
-          ])
+        const fetched = await Promise.all(EXPORT_TABLES.map(async (table) => [table, await selectAll(table)] as const))
+        const tables = Object.fromEntries(fetched) as FetchedTables
         return {
           ok: true,
           rows: {
             user: { id: user.id, email: user.email ?? '' },
-            profiles,
-            exercises,
-            splits,
-            split_days: splitDays,
-            split_day_exercises: splitDayExercises,
-            workouts,
-            workout_exercises: workoutExercises,
+            ...tables,
+            // The generated types say string; the check constraint limits it to the domain's phases.
+            workouts: tables.workouts.map((workout) => ({ ...workout, timer_phase: workout.timer_phase as TimerPhase })),
             // numeric columns: make sure they're JSON numbers, whatever the driver returns.
-            sets: sets.map((set) => ({ ...set, weight_lb: Number(set.weight_lb), rpe: set.rpe === null ? null : Number(set.rpe) })),
-            body_weights: bodyWeights.map((entry) => ({ ...entry, weight_lb: Number(entry.weight_lb) })),
+            sets: tables.sets.map((set) => ({ ...set, weight_lb: Number(set.weight_lb), rpe: set.rpe === null ? null : Number(set.rpe) })),
+            body_weights: tables.body_weights.map((entry) => ({ ...entry, weight_lb: Number(entry.weight_lb) })),
           },
         }
       } catch (error) {

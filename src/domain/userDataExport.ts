@@ -2,6 +2,8 @@
 // (snake_case keys, a deliberate exception to the camelCase domain types): the file is a
 // contract that follows the schema in supabase/migrations and maps to Swift Codable structs.
 
+import type { TimerPhase } from './types.ts'
+
 /** `profiles` row. */
 export type ProfileRow = { id: string; created_at: string }
 
@@ -41,7 +43,8 @@ export type WorkoutRow = {
   split_day_id: string | null
   started_at: string
   ended_at: string | null
-  timer_phase: string
+  /** Matches the `workouts_timer_phase_check` constraint. */
+  timer_phase: TimerPhase
   phase_started_at: string
   active_seconds: number
   rest_seconds: number
@@ -136,20 +139,15 @@ export function buildUserDataExport(rows: ExportRows, exportedAt: string): UserD
     version: 1,
     exported_at: exportedAt,
     user: rows.user,
-    counts: {
-      profiles: tables.profiles.length,
-      exercises: tables.exercises.length,
-      splits: tables.splits.length,
-      split_days: tables.split_days.length,
-      split_day_exercises: tables.split_day_exercises.length,
-      workouts: tables.workouts.length,
-      workout_exercises: tables.workout_exercises.length,
-      sets: tables.sets.length,
-      body_weights: tables.body_weights.length,
-    },
+    counts: countRows(tables),
     referenced_built_in_exercises: referencedBuiltIns(rows),
     tables,
   }
+}
+
+function countRows(tables: ExportTables): Record<ExportTableName, number> {
+  const entries = Object.entries(tables) as [ExportTableName, unknown[]][]
+  return Object.fromEntries(entries.map(([name, rows]) => [name, rows.length])) as Record<ExportTableName, number>
 }
 
 function referencedBuiltIns(rows: ExportRows): { id: string; name: string }[] {

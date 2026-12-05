@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import {
   bodyWeightRepository,
   exerciseRepository,
+  exportRepository,
   splitRepository,
   workoutRepository,
   type AuthRepository,
@@ -20,6 +21,7 @@ import { useKeepFocusedFieldVisible } from './useKeepFocusedFieldVisible.ts'
 import { useSplits } from './useSplits.ts'
 import { useWorkoutHistory } from './useWorkoutHistory.ts'
 import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
+import { scrollLayer } from './scrollLayer.ts'
 
 type Tab = 'today' | 'history' | 'exercises' | 'splits' | 'body'
 
@@ -69,6 +71,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <TodayScreen
             session={session}
             auth={auth}
+            exports={exportRepository}
             splits={splits}
             finished={finished}
             library={library}
@@ -80,7 +83,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'history'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'history'} className={scrollLayer}>
           <HistoryScreen
             history={history}
             library={library}
@@ -91,13 +94,13 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'exercises'} className={scrollLayer}>
           <ExercisesTab library={library} workoutRepository={workoutRepository} />
         </section>
-        <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'splits'} className={scrollLayer}>
           <SplitsScreen splits={splits} library={library} />
         </section>
-        <section hidden={tab !== 'body'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'body'} className={scrollLayer}>
           <BodyScreen bodyWeights={bodyWeights} />
         </section>
       </main>

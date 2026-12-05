@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
-  exportRepository,
   workoutRepository,
   type AuthRepository,
   type AuthSession,
+  type ExportRepository,
   type Exercise,
   type Split,
   type SplitDay,
@@ -19,6 +19,7 @@ import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
 import type { WorkoutInProgress } from './useWorkoutInProgress.ts'
 import { WorkoutScreen } from './WorkoutScreen.tsx'
+import { scrollLayer } from './scrollLayer.ts'
 
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
@@ -35,7 +36,7 @@ type TodayProps = {
   onWorkoutFinished: () => void
 }
 
-const layer = 'absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950'
+const layer = `${scrollLayer} bg-zinc-950`
 
 /**
  * The Today tab's screen stack: Today (start or the workout in progress) with Account on top.
@@ -44,8 +45,9 @@ const layer = 'absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-con
 export function TodayScreen({
   session,
   auth,
+  exports,
   ...props
-}: TodayProps & { session: AuthSession; auth: AuthRepository }) {
+}: TodayProps & { session: AuthSession; auth: AuthRepository; exports: ExportRepository }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const inWorkout = props.workout.status === 'ready' && props.workout.workout !== null
 
@@ -69,12 +71,12 @@ export function TodayScreen({
 
   return (
     <div className="absolute inset-0">
-      <div inert={accountOpen} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div inert={accountOpen} className={scrollLayer}>
         <TodayHome {...props} header={header} />
       </div>
       {accountOpen && (
         <div className={`${layer} z-10`}>
-          <AccountScreen session={session} auth={auth} exports={exportRepository} onBack={() => setAccountOpen(false)} />
+          <AccountScreen session={session} auth={auth} exports={exports} onBack={() => setAccountOpen(false)} />
         </div>
       )}
     </div>

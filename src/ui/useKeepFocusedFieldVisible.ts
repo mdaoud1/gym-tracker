@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { isOutsideVisibleArea } from './keyboardCover.ts'
+import { shouldRevealField } from './keyboardCover.ts'
 
 function isTextField(el: Element | null): el is HTMLElement {
   if (el instanceof HTMLTextAreaElement) return true
@@ -9,7 +9,7 @@ function isTextField(el: Element | null): el is HTMLElement {
 
 /**
  * App-wide: when the iOS keyboard opens (or resizes) over the focused text field, scroll it into view.
- * The shell is pinned to the screen, so iOS's own page scroll can't reveal fields in a tab's scroll area.
+ * Skipped while pinch-zoomed. The shell is pinned to the screen, so iOS's own page scroll can't reveal fields in a tab's scroll area.
  */
 export function useKeepFocusedFieldVisible() {
   useEffect(() => {
@@ -19,7 +19,7 @@ export function useKeepFocusedFieldVisible() {
     function reveal() {
       const field = document.activeElement
       if (!isTextField(field) || !viewport) return
-      if (isOutsideVisibleArea(field.getBoundingClientRect(), viewport)) {
+      if (shouldRevealField(field.getBoundingClientRect(), viewport)) {
         field.scrollIntoView({ block: 'center', behavior: 'smooth' })
       }
     }
