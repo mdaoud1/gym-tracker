@@ -1,8 +1,8 @@
 // The domain layer's single public entry point. UI and data layer import only from here.
 // Pure TypeScript: no React, no Supabase, no data layer, and no clock (callers pass `now`).
 
-export type { HistorySet, LastTime, SetSummary, WorkoutRef } from './types.ts'
-export { heaviestEver, lastTime } from './history.ts'
+export type { HistorySet, LastTime, SetSummary, ViewedWorkout, WorkoutRef } from './types.ts'
+export { heaviestEver, historyWithViewedWorkout, lastTime } from './history.ts'
 export type { PrType, SetPrs } from './types.ts'
 export { setPrs } from './prs.ts'
 export type { PrList } from './types.ts'
@@ -12,7 +12,7 @@ export { progressSeries, topSet } from './progress.ts'
 export type { ActiveSplitRef, FinishedWorkoutRef, SplitDayRef, TodayPlan } from './types.ts'
 export { nextSplitDay, todayPlan } from './rotation.ts'
 export type { TimerPhase, TimerState, TimerTotals } from './types.ts'
-export { currentPhaseElapsed, finishTimer, runningTotals, startTimer, toggleTimer } from './timer.ts'
+export { currentPhaseElapsed, finishTimer, formatDuration, runningTotals, startTimer, toggleTimer } from './timer.ts'
 export type {
   LoggedSetInput,
   SetInput,
@@ -24,7 +24,11 @@ export type {
   SetPrefillSource,
   WeightStepDirection,
 } from './types.ts'
-export { prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export { MAX_WEIGHT_LB, MIN_WEIGHT_LB, prefillSet, stepWeight, validateSetInput } from './setInput.ts'
+export type { WeightHint } from './weightHint.ts'
+export { weightHint } from './weightHint.ts'
+export { newSetCompletedAt, newSetNumber, nextSetNumber, renumberSets, withSetInserted } from './setNumbers.ts'
+export { isInProgress } from './workoutStatus.ts'
 export type { Equipment, Muscle } from './exerciseVocabulary.ts'
 export { EQUIPMENT, MUSCLES } from './exerciseVocabulary.ts'
 export type { SearchableExercise } from './types.ts'

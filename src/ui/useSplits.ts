@@ -15,7 +15,7 @@ export type SplitActions = {
   renameSplitDay(splitId: string, splitDayId: string, name: string): Promise<SplitChangeResult>
   removeSplitDay(splitId: string, splitDayId: string): Promise<SplitChangeResult>
   /** Moves a split day one place earlier (-1) or later (+1) in the rotation. */
-  moveSplitDay(splitId: string, splitDayId: string, offset: -1 | 1): Promise<SplitChangeResult>
+  moveSplitDay(splitId: string, splitDayId: string, offset: number): Promise<SplitChangeResult>
   /** Adds an exercise at the end of a split day with the default targets. */
   addSplitDayExercise(splitId: string, splitDayId: string, exerciseId: string): Promise<SplitChangeResult>
   updateSplitDayExerciseTargets(
@@ -30,7 +30,7 @@ export type SplitActions = {
     splitId: string,
     splitDayId: string,
     splitDayExerciseId: string,
-    offset: -1 | 1,
+    offset: number,
   ): Promise<SplitChangeResult>
 }
 

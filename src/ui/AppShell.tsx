@@ -6,14 +6,18 @@ import {
   type AuthRepository,
   type AuthSession,
 } from '../data/index.ts'
+import { deviceClock } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
+import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
 import { useSplits } from './useSplits.ts'
+import { useWorkoutHistory } from './useWorkoutHistory.ts'
+import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
 
-type Tab = 'today' | 'exercises' | 'splits'
+type Tab = 'today' | 'history' | 'exercises' | 'splits'
 
 /**
  * Launched from the iPhone home screen, the app always fills the whole (portrait) screen, but iOS can
@@ -31,6 +35,7 @@ function standaloneHeight(): CSSProperties | undefined {
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'today', label: 'Today' },
+  { id: 'history', label: 'History' },
   { id: 'exercises', label: 'Exercises' },
   { id: 'splits', label: 'Splits' },
 ]
@@ -41,6 +46,8 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
   const finished = useFinishedWorkouts(workoutRepository)
+  const workout = useWorkoutInProgress(workoutRepository, deviceClock)
+  const history = useWorkoutHistory(workoutRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -55,7 +62,23 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             splits={splits}
             finished={finished}
             library={library}
+            workout={workout}
             onOpenSplits={() => setTab('splits')}
+            onWorkoutFinished={() => {
+              if (history.status === 'error') history.retry()
+              else if (history.status === 'ready') history.refresh()
+            }}
+          />
+        </section>
+        <section hidden={tab !== 'history'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <HistoryScreen
+            history={history}
+            library={library}
+            onWorkoutDeleted={() => {
+              // Today's next split day follows the last finished workout, which may have been this one.
+              if (finished.status === 'error') finished.retry()
+              else if (finished.status === 'ready') finished.refresh()
+            }}
           />
         </section>
         <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">

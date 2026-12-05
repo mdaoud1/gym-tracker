@@ -25,14 +25,15 @@ export function isExactReorder(currentIds: readonly string[], orderedIds: readon
 }
 
 /**
- * The list with the item moved `offset` places (in position order) and positions renumbered 0..n−1,
- * sorted. Null when the item isn't in the list or can't move that way.
+ * The list with the item moved `offset` places (in position order; negative is earlier) and positions
+ * renumbered 0..n−1, sorted. Null when the item isn't in the list, the offset is 0, or it would move
+ * past either end.
  */
-export function moveItem<T extends Positioned>(items: readonly T[], id: string, offset: -1 | 1): T[] | null {
+export function moveItem<T extends Positioned>(items: readonly T[], id: string, offset: number): T[] | null {
   const ordered = [...items].sort(byPosition)
   const from = ordered.findIndex((item) => item.id === id)
   const to = from + offset
-  if (from < 0 || to < 0 || to >= ordered.length) return null
+  if (from < 0 || offset === 0 || !Number.isInteger(offset) || to < 0 || to >= ordered.length) return null
   ordered.splice(to, 0, ...ordered.splice(from, 1))
   return ordered.map((item, position) => ({ ...item, position }))
 }

@@ -48,6 +48,21 @@ describe('Moving an item', () => {
     expect(moveItem(items, 'b', 1)).toBeNull()
     expect(moveItem(items, 'x', 1)).toBeNull()
   })
+
+  it('moves it several places at once (a drag), either way', () => {
+    const items = [item('a', 0), item('b', 1), item('c', 2), item('d', 3)]
+
+    expect(moveItem(items, 'a', 2)).toEqual([item('b', 0), item('c', 1), item('a', 2), item('d', 3)])
+    expect(moveItem(items, 'd', -3)).toEqual([item('d', 0), item('a', 1), item('b', 2), item('c', 3)])
+  })
+
+  it('is null for no move or a move past either end', () => {
+    const items = [item('a', 0), item('b', 1), item('c', 2)]
+
+    expect(moveItem(items, 'b', 0)).toBeNull()
+    expect(moveItem(items, 'a', 3)).toBeNull()
+    expect(moveItem(items, 'c', -3)).toBeNull()
+  })
 })
 
 describe('Display order', () => {
