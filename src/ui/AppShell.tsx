@@ -62,8 +62,11 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
       style={standaloneHeight()}
       className="fixed inset-x-0 top-0 bottom-0 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-zinc-100">
       <main className="relative min-h-0 flex-1">
-        <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        {/* Today manages its own scroll areas: Account opens on top of it. */}
+        <section hidden={tab !== 'today'} className="absolute inset-0">
           <TodayScreen
+            session={session}
+            auth={auth}
             splits={splits}
             finished={finished}
             library={library}
@@ -90,7 +93,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <ExercisesTab library={library} workoutRepository={workoutRepository} />
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <SplitsScreen splits={splits} library={library} session={session} auth={auth} />
+          <SplitsScreen splits={splits} library={library} />
         </section>
         <section hidden={tab !== 'body'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <BodyScreen bodyWeights={bodyWeights} />
