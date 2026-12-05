@@ -3,6 +3,7 @@ import { createSupabaseClient } from './supabase/client.ts'
 import { createSupabaseAuthRepository } from './supabase/supabaseAuthRepository.ts'
 import { createSupabaseBodyWeightRepository } from './supabase/supabaseBodyWeightRepository.ts'
 import { createSupabaseExerciseRepository } from './supabase/supabaseExerciseRepository.ts'
+import { createSupabaseExportRepository } from './supabase/supabaseExportRepository.ts'
 import { createSupabaseSplitRepository } from './supabase/supabaseSplitRepository.ts'
 import { createSupabaseWorkoutRepository } from './supabase/supabaseWorkoutRepository.ts'
 
@@ -24,6 +25,7 @@ export type {
   SaveBodyWeightResult,
 } from './bodyWeightRepository.ts'
 export type { Exercise, ExerciseRepository, ExerciseWriteError, ExerciseWriteResult } from './exerciseRepository.ts'
+export type { ExportFetchError, ExportRepository, ExportRowsResult } from './exportRepository.ts'
 export type {
   Split,
   SplitDay,
@@ -71,5 +73,6 @@ const client = createSupabaseClient(url, anonKey)
 export const authRepository = createSupabaseAuthRepository(client)
 export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
 export const exerciseRepository = createSupabaseExerciseRepository(client)
+export const exportRepository = createSupabaseExportRepository(client)
 export const splitRepository = createSupabaseSplitRepository(client)
 export const workoutRepository = createSupabaseWorkoutRepository(client)

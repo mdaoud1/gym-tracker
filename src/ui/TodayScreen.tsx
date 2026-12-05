@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
+  exportRepository,
   workoutRepository,
   type AuthRepository,
   type AuthSession,
@@ -73,7 +74,7 @@ export function TodayScreen({
       </div>
       {accountOpen && (
         <div className={`${layer} z-10`}>
-          <AccountScreen session={session} auth={auth} onBack={() => setAccountOpen(false)} />
+          <AccountScreen session={session} auth={auth} exports={exportRepository} onBack={() => setAccountOpen(false)} />
         </div>
       )}
     </div>

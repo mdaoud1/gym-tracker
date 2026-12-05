@@ -1,23 +1,54 @@
 import { useState } from 'react'
-import type { AuthRepository, AuthSession, SignOutError } from '../data/index.ts'
+import type { AuthRepository, AuthSession, ExportFetchError, ExportRepository, SignOutError } from '../data/index.ts'
+import { buildUserDataExport, exportFileName } from '../domain/index.ts'
+import { deviceClock, localDate } from './deviceClock.ts'
+import { saveFile } from './saveFile.ts'
 
 const errorMessages: Record<SignOutError, string> = {
   network: "Couldn't reach the server. Check your connection and try again.",
   unknown: 'Sign-out failed. Please try again.',
 }
 
-/** The Account screen, opened from the Today header: the signed-in email and Sign out. */
+const exportErrorMessages: Record<ExportFetchError, string> = {
+  network: "Couldn't export your data. Check your connection and try again.",
+  unknown: "Couldn't export your data. Please try again.",
+}
+
+/** The Account screen, opened from the Today header: the signed-in email, Export my data and Sign out. */
 export function AccountScreen({
   session,
   auth,
+  exports,
   onBack,
 }: {
   session: AuthSession
   auth: AuthRepository
+  exports: ExportRepository
   onBack: () => void
 }) {
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState<SignOutError | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<ExportFetchError | null>(null)
+
+  async function handleExport() {
+    setExporting(true)
+    setExportError(null)
+    try {
+      const result = await exports.fetchAll()
+      if (!result.ok) {
+        setExportError(result.error)
+        return
+      }
+      const now = deviceClock()
+      const json = JSON.stringify(buildUserDataExport(result.rows, now.toISOString()), null, 2)
+      await saveFile(new File([json], exportFileName(localDate(now)), { type: 'application/json' }))
+    } catch {
+      setExportError('unknown')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   async function handleSignOut() {
     setSigningOut(true)
@@ -46,7 +77,21 @@ export function AccountScreen({
           <p className="text-sm text-zinc-400">Signed in as</p>
           <p className="truncate font-medium">{session.email}</p>
         </div>
-        {/* Export my data (ticket 03) goes here, above Sign out. */}
+        <div className="flex flex-col gap-2">
+          {exportError && (
+            <p role="alert" className="text-sm text-red-400">
+              {exportErrorMessages[exportError]}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="min-h-11 rounded-lg bg-emerald-500 px-4 text-sm font-semibold text-zinc-950 disabled:opacity-60"
+          >
+            {exporting ? 'Exporting…' : exportError ? 'Retry' : 'Export my data'}
+          </button>
+        </div>
         <div className="flex flex-col gap-2">
           {error && (
             <p role="alert" className="text-sm text-red-400">
