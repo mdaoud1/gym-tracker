@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { WorkoutRepository } from '../data/index.ts'
-import { prList, type HistorySet, type SetSummary } from '../domain/index.ts'
+import { prList, progressSeries, type HistorySet, type SetSummary } from '../domain/index.ts'
+import { LineChartCard } from './LineChartCard.tsx'
 import { shortDate } from './shortDate.ts'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 
@@ -31,7 +32,42 @@ export function ExerciseRecords(props: {
     )
   }
   const sets = history.byExercise[props.exerciseId] ?? []
-  return <PrListSection history={sets} isCompound={props.isCompound} />
+  return (
+    <div className="flex flex-col gap-6">
+      <PrListSection history={sets} isCompound={props.isCompound} />
+      <ProgressSection history={sets} />
+    </div>
+  )
+}
+
+/** Top set per finished workout over time. */
+function ProgressSection({ history }: { history: readonly HistorySet[] }) {
+  const points = progressSeries(history).map((point) => ({
+    ...point,
+    id: point.workoutId,
+    x: Date.parse(point.workoutStartedAt),
+    y: point.weightLb,
+  }))
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-lg font-semibold">Progress</h2>
+      <LineChartCard
+        points={points}
+        formatX={(x) => shortDate(new Date(x).toISOString())}
+        formatY={(y) => `${y}`}
+        renderReadout={(point) => (
+          <>
+            <span className="font-semibold">
+              {point.weightLb} lb × {point.reps}
+            </span>{' '}
+            <span className="text-zinc-400">· {shortDate(point.workoutStartedAt)}</span>
+          </>
+        )}
+        emptyText="No finished workouts with this exercise yet. Finish one and your top sets chart here."
+        ariaLabel="Top set per workout over time, in lb"
+      />
+    </section>
+  )
 }
 
 /** Current best per PR type, plus the dated 1RM history on compound exercises. */
