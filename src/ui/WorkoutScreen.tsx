@@ -347,7 +347,7 @@ function DiscardControl({ labels, onDiscard }: { labels: DiscardLabels; onDiscar
 }
 
 const overlay =
-  'fixed inset-0 overflow-y-auto overscroll-contain bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100'
+  'fixed inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100'
 
 /**
  * "Add exercise": the shared exercise picker over the workout, and the custom exercise form over that.

@@ -34,7 +34,7 @@ type TodayProps = {
   onWorkoutFinished: () => void
 }
 
-const layer = 'absolute inset-0 overflow-y-auto overscroll-contain bg-zinc-950'
+const layer = 'absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950'
 
 /**
  * The Today tab's screen stack: Today (start or the workout in progress) with Account on top.
@@ -68,7 +68,7 @@ export function TodayScreen({
 
   return (
     <div className="absolute inset-0">
-      <div inert={accountOpen} className="absolute inset-0 overflow-y-auto overscroll-contain">
+      <div inert={accountOpen} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
         <TodayHome {...props} header={header} />
       </div>
       {accountOpen && (
@@ -222,7 +222,7 @@ function NextSplitDay({
           )}
         </div>
         {day.id !== suggestedId && (
-          <button type="button" onClick={() => onPick(suggestedId)} className="mt-1 text-sm text-zinc-400 underline">
+          <button type="button" onClick={() => onPick(suggestedId)} className="min-h-11 text-sm text-zinc-400 underline">
             Back to next in rotation
           </button>
         )}
