@@ -28,6 +28,10 @@ export function TodayScreen({
   /** A workout was finished here (History reloads). */
   onWorkoutFinished: () => void
 }) {
+  // A split day picked by hand replaces the suggestion until the suggestion itself changes
+  // (a workout is finished) or the picked day leaves the split. Starting it moves the rotation on from it.
+  const [picked, setPicked] = useState<{ suggestedId: string; dayId: string } | null>(null)
+
   function retry() {
     if (splits.status === 'error') splits.retry()
     if (finished.status === 'error') finished.retry()
@@ -75,10 +79,23 @@ export function TodayScreen({
       ) : plan === null || start === null ? (
         <p className="text-zinc-400">Loading…</p>
       ) : plan.kind === 'next' ? (
-        <>
-          <NextSplitDay split={plan.split} day={plan.day} library={library} />
-          <StartButtons day={plan.day} onStart={start} />
-        </>
+        (() => {
+          const pickedDay =
+            picked?.suggestedId === plan.day.id ? plan.split.days.find((d) => d.id === picked.dayId) : undefined
+          const day = pickedDay ?? plan.day
+          return (
+            <>
+              <NextSplitDay
+                split={plan.split}
+                day={day}
+                suggestedId={plan.day.id}
+                onPick={(dayId) => setPicked(dayId === plan.day.id ? null : { suggestedId: plan.day.id, dayId })}
+                library={library}
+              />
+              <StartButtons day={day} onStart={start} />
+            </>
+          )
+        })()
       ) : (
         <>
           <EmptyPlan plan={plan} onOpenSplits={onOpenSplits} />
@@ -106,7 +123,20 @@ function EmptyPlan({ plan, onOpenSplits }: { plan: Exclude<Plan, { kind: 'next' 
   )
 }
 
-function NextSplitDay({ split, day, library }: { split: Split; day: SplitDay; library: ExerciseLibrary }) {
+function NextSplitDay({
+  split,
+  day,
+  suggestedId,
+  onPick,
+  library,
+}: {
+  split: Split
+  day: SplitDay
+  /** The rotation's next split day; `day` differs when another was picked. */
+  suggestedId: string
+  onPick: (dayId: string) => void
+  library: ExerciseLibrary
+}) {
   // The loaded library knows about renames and archiving done since the splits loaded.
   const exercisesById = useMemo(
     () => new Map<string, Exercise>(library.status === 'ready' ? library.exercises.map((exercise) => [exercise.id, exercise]) : []),
@@ -121,7 +151,33 @@ function NextSplitDay({ split, day, library }: { split: Split; day: SplitDay; li
           {/* The list's days come ordered by position, so the index is the day's place in the rotation. */}
           {split.name} · Day {split.days.findIndex((d) => d.id === day.id) + 1} of {split.days.length}
         </p>
-        <h2 className="mt-2 text-xl font-semibold">{day.name}</h2>
+        <div className="mt-2 flex items-center gap-3">
+          <h2 className="min-w-0 flex-1 truncate text-xl font-semibold">{day.name}</h2>
+          {split.days.length > 1 && (
+            // A native select: one tap opens the iOS picker, a second picks the day.
+            <label className="relative shrink-0">
+              <span className={`${button} flex items-center bg-zinc-800 text-emerald-400`}>Switch day</span>
+              <select
+                aria-label="Switch split day"
+                value={day.id}
+                onChange={(event) => onPick(event.target.value)}
+                className="absolute inset-0 opacity-0"
+              >
+                {split.days.map((d, index) => (
+                  <option key={d.id} value={d.id}>
+                    {index + 1}. {d.name}
+                    {d.id === suggestedId ? ' (next)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {day.id !== suggestedId && (
+          <button type="button" onClick={() => onPick(suggestedId)} className="mt-1 text-sm text-zinc-400 underline">
+            Back to next in rotation
+          </button>
+        )}
       </div>
       {day.exercises.length === 0 ? (
         <p className="text-zinc-400">No exercises on this split day yet. Add them in Splits.</p>
