@@ -11,3 +11,14 @@ export function isOutsideVisibleArea(
 ): boolean {
   return field.top < visible.offsetTop + MARGIN || field.bottom > visible.offsetTop + visible.height - MARGIN
 }
+
+/**
+ * Whether to scroll the focused field into view: it's outside the visible area and the page isn't
+ * pinch-zoomed (`scale` 1), so a zoomed-in user's view isn't yanked away from where they're looking.
+ */
+export function shouldRevealField(
+  field: { top: number; bottom: number },
+  visible: { offsetTop: number; height: number; scale: number },
+): boolean {
+  return visible.scale === 1 && isOutsideVisibleArea(field, visible)
+}

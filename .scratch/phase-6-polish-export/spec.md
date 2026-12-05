@@ -84,7 +84,7 @@ The schema doesn't change.
 ### Export document (domain)
 - New pure domain module that builds the export document: `buildUserDataExport(rows, exportedAt) → UserDataExport`. It takes plain row arrays per table plus the full exercise list as fetched, and returns the document. It has no clock and no I/O. The caller passes `exportedAt` as an ISO UTC string.
 - It keeps every custom exercise the user owns, archived ones included. From built-ins it keeps only `{ id, name }` for those referenced by a split-day exercise or a workout exercise, in a separate list.
-- It sorts each table deterministically: by position within the parent where a position exists, otherwise by created/started/measured time, with id as the final tie-break.
+- It sorts each table deterministically: by position within the parent where a position exists, otherwise by created/started/measured time, with id as the final tie-break. `exercises`, `splits` and `referenced_built_in_exercises` have no time column, so they're sorted by name, then id.
 - It computes `counts` per table from the rows it outputs.
 - Export row types are plain types whose keys match database column names (snake_case). This is a deliberate exception to the camelCase domain types: the file is a contract that mirrors the schema, and it maps directly to Swift `Codable` structs with snake_case keys.
 - Document shape:
