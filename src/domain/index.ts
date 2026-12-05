@@ -33,6 +33,8 @@ export type {
   BodyWeightInputValidation,
 } from './types.ts'
 export { validateBodyWeightInput } from './bodyWeightInput.ts'
+export type { BodyWeightPoint } from './types.ts'
+export { bodyWeightSeries } from './bodyWeightSeries.ts'
 export type { WeightHint } from './weightHint.ts'
 export { weightHint } from './weightHint.ts'
 export { newSetCompletedAt, newSetNumber, nextSetNumber, renumberSets, withSetInserted } from './setNumbers.ts'

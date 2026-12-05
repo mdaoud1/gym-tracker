@@ -166,6 +166,12 @@ export type SetInputFailure = {
 export type SetInputValidation = { ok: true } | { ok: false; failures: SetInputFailure[] }
 
 /** What the user enters to log their body weight. */
+/** One body-weight chart point. `measuredOn` is a calendar date, `YYYY-MM-DD` (no time zone). */
+export type BodyWeightPoint = {
+  measuredOn: string
+  weightLb: number
+}
+
 export type BodyWeightInput = {
   /** Calendar date, `YYYY-MM-DD`. */
   measuredOn: string
