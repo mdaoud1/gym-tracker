@@ -76,7 +76,7 @@ function copyOf(set: SetInput): SetPrefill {
 }
 
 /** Tolerant of binary floating point: 0.29 * 100 is 28.999999999999996, still two decimals. */
-function hasAtMostTwoDecimals(value: number): boolean {
+export function hasAtMostTwoDecimals(value: number): boolean {
   const hundredths = value * 100
   return Math.abs(hundredths - Math.round(hundredths)) < 1e-6
 }

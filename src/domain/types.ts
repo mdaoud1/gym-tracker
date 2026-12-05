@@ -160,6 +160,26 @@ export type SetInputFailure = {
 /** Either ok, or every failure found (one per field at most). */
 export type SetInputValidation = { ok: true } | { ok: false; failures: SetInputFailure[] }
 
+/** What the user enters to log their body weight. */
+export type BodyWeightInput = {
+  /** Calendar date, `YYYY-MM-DD`. */
+  measuredOn: string
+  weightLb: number
+}
+
+export type BodyWeightInputField = 'weight' | 'measuredOn'
+
+/** Why a field was rejected. */
+export type BodyWeightInputFailureReason = 'outOfRange' | 'tooManyDecimals' | 'notADate' | 'inFuture'
+
+export type BodyWeightInputFailure = {
+  field: BodyWeightInputField
+  reason: BodyWeightInputFailureReason
+}
+
+/** Either ok, or every failure found (one per field at most). */
+export type BodyWeightInputValidation = { ok: true } | { ok: false; failures: BodyWeightInputFailure[] }
+
 /** Which weight button was tapped: + is up, − is down. */
 export type WeightStepDirection = 'up' | 'down'
 

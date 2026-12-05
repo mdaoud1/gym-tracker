@@ -1,23 +1,26 @@
 import { useState, type CSSProperties } from 'react'
 import {
+  bodyWeightRepository,
   exerciseRepository,
   splitRepository,
   workoutRepository,
   type AuthRepository,
   type AuthSession,
 } from '../data/index.ts'
+import { BodyScreen } from './BodyScreen.tsx'
 import { deviceClock } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
+import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
 import { useSplits } from './useSplits.ts'
 import { useWorkoutHistory } from './useWorkoutHistory.ts'
 import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
 
-type Tab = 'today' | 'history' | 'exercises' | 'splits'
+type Tab = 'today' | 'history' | 'exercises' | 'splits' | 'body'
 
 /**
  * Launched from the iPhone home screen, the app always fills the whole (portrait) screen, but iOS can
@@ -38,6 +41,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'history', label: 'History' },
   { id: 'exercises', label: 'Exercises' },
   { id: 'splits', label: 'Splits' },
+  { id: 'body', label: 'Body' },
 ]
 
 /** The signed-in app: one screen per tab above a bottom tab bar. */
@@ -48,6 +52,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const finished = useFinishedWorkouts(workoutRepository)
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
+  const bodyWeights = useBodyWeights(bodyWeightRepository)
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -86,6 +91,9 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
         </section>
         <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
           <SplitsScreen splits={splits} library={library} session={session} auth={auth} />
+        </section>
+        <section hidden={tab !== 'body'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+          <BodyScreen bodyWeights={bodyWeights} />
         </section>
       </main>
       <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900 pb-[env(safe-area-inset-bottom)]">
