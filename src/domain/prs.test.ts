@@ -289,3 +289,52 @@ describe('Recomputed from the current history', () => {
     expect(setPrs([], COMPOUND)).toEqual([])
   })
 })
+
+describe('Current PRs', () => {
+  it('a compound 1RM beaten by a later single is held but no longer current', () => {
+    const history = setsInOrder({ weightLb: 300, reps: 1 }, { weightLb: 315, reps: 1 })
+    const result = setPrs(history, COMPOUND)
+
+    expect(prsOf(result, history[0])).toMatchObject({ held: ['oneRepMax'], current: [] })
+    expect(prsOf(result, history[1]).current).toEqual(['oneRepMax', 'heaviest'])
+  })
+
+  it('an unbeaten compound 1RM is current', () => {
+    const history = setsInOrder({ weightLb: 315, reps: 1 }, { weightLb: 300, reps: 1 })
+
+    expect(prsOf(setPrs(history, COMPOUND), history[0]).current).toEqual(['oneRepMax', 'heaviest'])
+  })
+
+  it('on an isolation exercise current always equals held', () => {
+    const history = setsInOrder(
+      { weightLb: 50, reps: 1 },
+      { weightLb: 55, reps: 1 },
+      { weightLb: 55, reps: 8 },
+    )
+    const result = setPrs(history, ISOLATION)
+
+    expect(prsOf(result, history[0])).toMatchObject({ held: [], current: [] })
+    expect(prsOf(result, history[1])).toMatchObject({
+      held: ['oneRepMax', 'heaviest'],
+      current: ['oneRepMax', 'heaviest'],
+    })
+    expect(prsOf(result, history[2])).toMatchObject({ held: ['mostReps'], current: ['mostReps'] })
+  })
+
+  it('flagging the beating single as a warm-up makes the earlier compound 1RM current again', () => {
+    const [a, b] = setsInOrder({ weightLb: 300, reps: 1 }, { weightLb: 315, reps: 1 })
+    expect(prsOf(setPrs([a, b], COMPOUND), a).current).toEqual([])
+
+    const result = setPrs([a, { ...b, isWarmup: true }], COMPOUND)
+
+    expect(prsOf(result, a).current).toEqual(['oneRepMax', 'heaviest'])
+    expect(prsOf(result, b)).toMatchObject({ held: [], current: [], badge: null })
+  })
+
+  it('removing the beating single makes the earlier compound 1RM current again', () => {
+    const [a, b] = setsInOrder({ weightLb: 300, reps: 1 }, { weightLb: 315, reps: 1 })
+    expect(prsOf(setPrs([a, b], COMPOUND), a).current).toEqual([])
+
+    expect(prsOf(setPrs([a], COMPOUND), a).current).toEqual(['oneRepMax', 'heaviest'])
+  })
+})
