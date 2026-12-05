@@ -7,6 +7,7 @@ import {
   type BodyWeightInputFailureReason,
   type BodyWeightInputField,
 } from '../domain/index.ts'
+import { BodyWeightChart } from './BodyWeightChart.tsx'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { setInputClass, toNumber } from './setDraft.ts'
 import type { BodyWeights } from './useBodyWeights.ts'
@@ -50,7 +51,7 @@ export function BodyScreen({ bodyWeights }: { bodyWeights: BodyWeights }) {
       {bodyWeights.status === 'ready' && (
         <>
           <LogForm entries={bodyWeights.entries} save={bodyWeights.save} />
-          {/* The trend chart goes here (ticket 06). */}
+          <BodyWeightChart entries={bodyWeights.entries} />
           <EntryList entries={bodyWeights.entries} remove={bodyWeights.remove} />
         </>
       )}
