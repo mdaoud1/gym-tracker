@@ -13,3 +13,8 @@
 - Finished workouts for Today's rotation are loaded once per session (`useFinishedWorkouts`); refresh them when a workout is finished in phase 4.
 - Split day / split day exercise reorders read then upsert (not atomic). Fine for one user; an RPC would make them atomic if it ever matters.
 - Built-in exercise ids are UUIDv5 of the free-exercise-db id (seed: `node scripts/seed-exercises/seed.ts`, needs `SUPABASE_SERVICE_ROLE_KEY`).
+
+## From phase 5
+- Body weight delete by another user's id returns ok (RLS makes it look already gone); A's row is untouched. Accepted.
+- Review judgement calls left for later: `measuredOn` as a plain string everywhere; body weight reuses the lifted-weight `MAX_WEIGHT_LB`; `WorkoutRepository` threaded AppShell → ExercisesTab → ExerciseDetailScreen.
+- Chart tap-to-select (recharts) not yet checked on a real iPhone at merge time.

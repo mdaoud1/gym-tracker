@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domain tests through the entry point: `current` equals `held` except for a compound 1RM beaten by a later single; isolation 1RMs drop out of `held` when beaten; results change when the history passed in has a set edited, flagged as a warm-up or removed
 - [ ] Existing test that `prList` agrees with the badges still passes

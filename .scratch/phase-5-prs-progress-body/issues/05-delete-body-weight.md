@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (Body tab: log and list body weight)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Contract tests against the hosted project (extend the existing body weight contract tests): delete removes the entry from `list`; deleting twice is ok; B can't delete A's entry through the repository (A's entry remains); a signed-out client can't delete; tests clean up only test-user rows
 - [ ] In-app confirmation before delete; delete error shown with retry

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] PR list section on the exercise detail screen with all four parts; no 1RM history on isolation exercises
 - [ ] History reloads each time the screen opens; a set logged in the current workout shows up

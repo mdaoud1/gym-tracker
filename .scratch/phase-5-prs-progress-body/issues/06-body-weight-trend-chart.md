@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Exercise progress chart), 04 (Body tab: log and list body weight)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domain test through the entry point: unsorted input comes out oldest date first
 - [ ] Chart uses the shared component and is fed only by `bodyWeightSeries`

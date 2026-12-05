@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Exercise PR list): it reuses that screen's history loading and states
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `recharts` added; a shared, reusable line-chart component with tap-to-select readout
 - [ ] Progress chart fed only by `progressSeries`

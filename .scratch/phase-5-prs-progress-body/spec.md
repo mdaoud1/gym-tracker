@@ -1,6 +1,6 @@
 # Spec: Phase 5 — PR badges, progress charts and body weight
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 

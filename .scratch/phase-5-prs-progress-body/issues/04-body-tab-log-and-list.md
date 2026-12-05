@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domain tests through the entry point: zero, negative, over max, three decimals, malformed date, impossible date (Feb 30), future date rejected; `today` accepted
 - [ ] Body tab added; other tabs keep their state
