@@ -13,7 +13,7 @@ Also do the phase 5 carry-forward check of the chart's tap-to-select on a real i
 
 **Blocked by:** 01 (Shared loading and empty states), 02 (Account screen). They touch the same screens.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Every interactive element is at least 44 × 44 pt. Known under-size today: the muscle and equipment filter chips, the PR badge button, set rows, and the Splits sign-out button (already moved to Account).
 - [x] Every text and number input has a font size of at least 16 px.

@@ -1,6 +1,6 @@
 # Spec: Phase 6 — Polish and data export
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] One shared loading component: spinner plus "Loading {what}" label, `role="status"`, shown only after about 300 ms so fast loads don't flicker.
 - [x] It replaces every ad-hoc loading paragraph (Today, History, Exercises, exercise picker, exercise records, Splits, Body) and the app-level session check, on the dark background.

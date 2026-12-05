@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Account button in the Today header, at least a 44 pt target, with an accessible label.
 - [ ] Account is a sub-screen of the Today tab, using the same detail-screen pattern as other tabs. Today keeps its state and scroll position on Back.

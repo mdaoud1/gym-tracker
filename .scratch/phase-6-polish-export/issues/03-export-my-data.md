@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Account screen)
 
-**Status:** ready-for-agent
+**Status:** done
 
 Domain (pure, tested):
 - [x] `buildUserDataExport(rows, exportedAt)` returns `{ format: 'gym-tracker-export', version: 1, exported_at, user, counts, referenced_built_in_exercises, tables }`. The tables are profiles, exercises, splits, split_days, split_day_exercises, workouts, workout_exercises, sets and body_weights, with snake_case keys matching the columns.
