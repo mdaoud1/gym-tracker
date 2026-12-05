@@ -3,6 +3,7 @@ import type { EditSetResult, LogSetResult, WorkoutExercise, WriteTarget } from '
 import {
   prefillSet,
   type LastTime,
+  type SetPrs,
   type SetSummary,
   stepWeight,
   type SetInput,
@@ -13,6 +14,7 @@ import {
 import { SetEditor } from './SetEditor.tsx'
 import { changeDraft, draftToSetInput, draftWeight, failureText, setInputClass as input, type SetDraft } from './setDraft.ts'
 import { NotSavedMarker } from './saveStatus.tsx'
+import { PrBadge, PrBadgeLabel } from './PrBadge.tsx'
 import { shortDate } from './shortDate.ts'
 import { iconButton } from './splitShared.tsx'
 import type { DragHandleProps } from './useDragReorder.ts'
@@ -63,6 +65,7 @@ function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {
 export function WorkoutExerciseCard({
   item,
   history = null,
+  prsBySetId,
   onLogSet,
   onEditSet,
   onDeleteSet,
@@ -78,6 +81,8 @@ export function WorkoutExerciseCard({
   item: WorkoutExercise
   /** Last time and Heaviest ever; null while loading. */
   history?: ExerciseHistoryLines | null
+  /** Each set's PRs (badge and held types); undefined while history loads. */
+  prsBySetId?: ReadonlyMap<string, SetPrs>
   onLogSet: (input: SetInput) => LogSetResult
   onEditSet: (setId: string, input: SetInput) => EditSetResult
   onDeleteSet: (setId: string) => void
@@ -183,6 +188,7 @@ export function WorkoutExerciseCard({
                   </span>
                   {set.rpe !== null && <span>RPE {set.rpe}</span>}
                   {set.isWarmup && <span className="text-xs">Warm-up</span>}
+                  <PrBadgeLabel prs={prsBySetId?.get(set.id)} />
                 </li>
               ))}
             </ol>
@@ -273,6 +279,7 @@ export function WorkoutExerciseCard({
                   {set.rpe !== null && <span>RPE {set.rpe}</span>}
                   {set.isWarmup && <span className="text-xs">Warm-up</span>}
                 </button>
+                <PrBadge prs={prsBySetId?.get(set.id)} />
                 {isNotSaved({ kind: 'set', id: set.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
               </li>
             ),
