@@ -9,12 +9,15 @@ const BADGE_CLASS: Record<PrType, string> = {
   mostReps: 'bg-violet-500 text-white',
 }
 
-const badgeShape = 'shrink-0 rounded px-1.5 py-0.5 text-xs font-bold'
+/** One PR type's coloured badge. */
+function Badge({ type }: { type: PrType }) {
+  return <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold ${BADGE_CLASS[type]}`}>{BADGE_LABEL[type]}</span>
+}
 
 /** The set's PR badge as a plain label (no tap), or nothing when it holds none. */
 export function PrBadgeLabel({ prs }: { prs: SetPrs | undefined }) {
   if (!prs?.badge) return null
-  return <span className={`${badgeShape} ${BADGE_CLASS[prs.badge]}`}>{BADGE_LABEL[prs.badge]}</span>
+  return <Badge type={prs.badge} />
 }
 
 /** The set's PR badge; tapping it opens a sheet listing every PR the set holds. Nothing when it holds none. */
@@ -30,7 +33,7 @@ export function PrBadge({ prs }: { prs: SetPrs | undefined }) {
         onClick={() => setOpen(true)}
         className="flex min-h-9 shrink-0 items-center px-1"
       >
-        <span className={`${badgeShape} ${BADGE_CLASS[badge]}`}>{BADGE_LABEL[badge]}</span>
+        <Badge type={badge} />
       </button>
       {open && <PrSheet prs={prs} onClose={() => setOpen(false)} />}
     </>
@@ -68,7 +71,7 @@ function PrSheet({ prs, onClose }: { prs: SetPrs; onClose: () => void }) {
         <ul className="flex flex-col gap-2 tabular-nums">
           {prs.held.map((type) => (
             <li key={type} className="flex items-center gap-2">
-              <span className={`${badgeShape} ${BADGE_CLASS[type]}`}>{BADGE_LABEL[type]}</span>
+              <Badge type={type} />
               <span className={prs.current.includes(type) ? '' : 'text-zinc-400'}>{prLine(type, prs)}</span>
             </li>
           ))}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { BodyWeight, BodyWeightRepository, DeleteBodyWeightResult, SaveBodyWeightResult } from '../data/index.ts'
+import { withBodyWeightSaved } from '../domain/index.ts'
 
 export type BodyWeights =
   | { status: 'loading' }
@@ -41,7 +42,7 @@ export function useBodyWeights(repository: BodyWeightRepository): BodyWeights {
         const saved = result.entry
         setState((current) =>
           current.status === 'ready'
-            ? { status: 'ready', entries: [...current.entries.filter((entry) => entry.measuredOn !== saved.measuredOn), saved] }
+            ? { status: 'ready', entries: withBodyWeightSaved(current.entries, saved) }
             : current,
         )
       }

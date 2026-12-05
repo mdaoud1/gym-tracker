@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { BodyWeight, DeleteBodyWeightResult } from '../data/index.ts'
 import {
+  bodyWeightOn,
+  bodyWeightsNewestFirst,
+  latestBodyWeight,
   MAX_WEIGHT_LB,
   validateBodyWeightInput,
   type BodyWeightInputFailure,
@@ -8,6 +11,8 @@ import {
   type BodyWeightInputField,
 } from '../domain/index.ts'
 import { BodyWeightChart } from './BodyWeightChart.tsx'
+import { calendarDayUtc } from './calendarDay.ts'
+import { LoadError } from './LoadError.tsx'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { setInputClass, toNumber } from './setDraft.ts'
 import type { BodyWeights } from './useBodyWeights.ts'
@@ -24,13 +29,8 @@ function failureText(failures: readonly BodyWeightInputFailure[], field: BodyWei
   return failure ? (FAILURE_TEXT[field][failure.reason] ?? 'Invalid') : null
 }
 
-/** `YYYY-MM-DD` read as that calendar day (local midnight), for display only. */
-function calendarDay(measuredOn: string): Date {
-  return new Date(Number(measuredOn.slice(0, 4)), Number(measuredOn.slice(5, 7)) - 1, Number(measuredOn.slice(8, 10)))
-}
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-const formatDay = (measuredOn: string) => dateFormat.format(calendarDay(measuredOn))
+const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const formatDay = (measuredOn: string) => dateFormat.format(calendarDayUtc(measuredOn))
 
 /** Body weight: log a weigh-in for a date, then the entries newest first. Never used in lift metrics. */
 export function BodyScreen({ bodyWeights }: { bodyWeights: BodyWeights }) {
@@ -38,16 +38,7 @@ export function BodyScreen({ bodyWeights }: { bodyWeights: BodyWeights }) {
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold">Body weight</h1>
       {bodyWeights.status === 'loading' && <p className="text-zinc-400">Loading body weights…</p>}
-      {bodyWeights.status === 'error' && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your body weights. Check your connection and try again.
-          </p>
-          <button type="button" onClick={bodyWeights.retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
-      )}
+      {bodyWeights.status === 'error' && <LoadError what="your body weights" retry={bodyWeights.retry} />}
       {bodyWeights.status === 'ready' && (
         <>
           <LogForm entries={bodyWeights.entries} save={bodyWeights.save} />
@@ -68,10 +59,7 @@ function LogForm({
 }) {
   // Read at render, so an app left open overnight defaults to the new day.
   const today = localDate(deviceClock())
-  const latest = entries.reduce<BodyWeight | null>(
-    (newest, entry) => (newest === null || entry.measuredOn > newest.measuredOn ? entry : newest),
-    null,
-  )
+  const latest = latestBodyWeight(entries)
   // null = untouched: the date follows today and the weight follows the latest entry.
   const [typedDate, setTypedDate] = useState<string | null>(null)
   const [typedWeight, setTypedWeight] = useState<string | null>(null)
@@ -81,7 +69,7 @@ function LogForm({
 
   const measuredOn = typedDate ?? today
   const weight = typedWeight ?? (latest ? String(latest.weightLb) : '')
-  const existing = entries.find((entry) => entry.measuredOn === measuredOn)
+  const existing = bodyWeightOn(entries, measuredOn)
   const dateError = failureText(failures, 'measuredOn')
   const weightError = failureText(failures, 'weight')
 
@@ -170,10 +158,9 @@ function EntryList({
   remove: (id: string) => Promise<DeleteBodyWeightResult>
 }) {
   if (entries.length === 0) return <p className="text-zinc-400">No body weights yet. Log one above.</p>
-  const newestFirst = [...entries].sort((a, b) => (a.measuredOn < b.measuredOn ? 1 : a.measuredOn > b.measuredOn ? -1 : 0))
   return (
     <ul className="flex flex-col gap-2">
-      {newestFirst.map((entry) => (
+      {bodyWeightsNewestFirst(entries).map((entry) => (
         <EntryRow key={entry.measuredOn} entry={entry} remove={remove} />
       ))}
     </ul>

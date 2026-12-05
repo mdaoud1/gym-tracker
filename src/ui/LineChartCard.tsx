@@ -76,7 +76,7 @@ export function LineChartCard<P extends ChartPoint>(props: {
               tickFormatter={props.formatY}
               stroke="#71717a"
               fontSize={12}
-              width={44}
+              width={60}
               allowDecimals={false}
             />
             {/* Tracks the tapped point for onClick; draws nothing (the readout above shows it). */}

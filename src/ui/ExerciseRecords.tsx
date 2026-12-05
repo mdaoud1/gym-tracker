@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { WorkoutRepository } from '../data/index.ts'
 import { prList, progressSeries, type HistorySet, type SetSummary } from '../domain/index.ts'
 import { LineChartCard } from './LineChartCard.tsx'
+import { LoadError } from './LoadError.tsx'
 import { shortDate } from './shortDate.ts'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 
@@ -20,16 +21,7 @@ export function ExerciseRecords(props: {
 
   if (history.status === 'loading') return <p className="text-zinc-400">Loading your history…</p>
   if (history.status === 'error') {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p role="alert" className="text-sm text-red-400">
-          Couldn't load your history on this exercise. Check your connection and try again.
-        </p>
-        <button type="button" onClick={history.retry} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadError what="your history on this exercise" retry={history.retry} />
   }
   const sets = history.byExercise[props.exerciseId] ?? []
   return (
@@ -54,7 +46,7 @@ function ProgressSection({ history }: { history: readonly HistorySet[] }) {
       <LineChartCard
         points={points}
         formatX={(x) => shortDate(new Date(x).toISOString())}
-        formatY={(y) => `${y}`}
+        formatY={(y) => `${y} lb`}
         renderReadout={(point) => (
           <>
             <span className="font-semibold">
