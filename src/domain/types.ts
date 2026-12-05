@@ -63,6 +63,11 @@ export type SetPrs = {
   achieved: PrType[]
   /** The PR types it still holds (beaten ones dropped; compound 1RMs kept), in badge priority order. */
   held: PrType[]
+  /**
+   * The held types this set is still the current record for, in badge priority order. Differs
+   * from `held` only for a compound 1RM a later heavier single beat (kept as history, not current).
+   */
+  current: PrType[]
   /** The single badge to show: the highest-priority held type, or null. */
   badge: PrType | null
 }
