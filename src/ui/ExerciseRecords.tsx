@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import type { WorkoutRepository } from '../data/index.ts'
 import { prList, progressSeries, type HistorySet, type SetSummary } from '../domain/index.ts'
+import { EmptyState } from './EmptyState.tsx'
 import { LineChartCard } from './LineChartCard.tsx'
 import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import { shortDate } from './shortDate.ts'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 
@@ -19,7 +21,7 @@ export function ExerciseRecords(props: {
   const exerciseIds = useMemo(() => [props.exerciseId], [props.exerciseId])
   const history = useExerciseHistory(props.repository, exerciseIds)
 
-  if (history.status === 'loading') return <p className="text-zinc-400">Loading your history…</p>
+  if (history.status === 'loading') return <Loading what="your history" />
   if (history.status === 'error') {
     return <LoadError what="your history on this exercise" retry={history.retry} />
   }
@@ -69,7 +71,7 @@ function PrListSection({ history, isCompound }: { history: readonly HistorySet[]
     <section className="flex flex-col gap-2">
       <h2 className="text-lg font-semibold">PRs</h2>
       {prs.heaviest === null ? (
-        <p className="text-zinc-400">No working sets yet. Log one and your PRs show up here.</p>
+        <EmptyState message="No working sets yet. Log one and your PRs show up here." />
       ) : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-zinc-400">Heaviest</dt>

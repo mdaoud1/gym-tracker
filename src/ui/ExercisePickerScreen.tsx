@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Muscle } from '../domain/index.ts'
 import { ExerciseList, SearchControls } from './ExercisesScreen.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
 /**
@@ -49,15 +51,10 @@ export function ExercisePickerScreen(props: {
         )}
       </div>
       <SearchControls query={query} onQueryChange={setQuery} muscle={muscle} onMuscleChange={setMuscle} />
-      {library.status === 'loading' && <p className="p-4 text-zinc-400">Loading exercises…</p>}
+      {library.status === 'loading' && <Loading what="exercises" className="px-4" />}
       {library.status === 'error' && (
-        <div className="flex flex-col items-start gap-3 p-4">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load the exercise library. Check your connection and try again.
-          </p>
-          <button type="button" onClick={library.retry} className="min-h-11 rounded-lg bg-zinc-800 px-5 font-semibold">
-            Retry
-          </button>
+        <div className="p-4">
+          <LoadError what="the exercise library" retry={library.retry} />
         </div>
       )}
       {library.status === 'ready' && (

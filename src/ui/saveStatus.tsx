@@ -17,7 +17,7 @@ export function NotSavedMarker({ onRetryNow }: { onRetryNow: () => void }) {
     <button
       type="button"
       onClick={onRetryNow}
-      className="shrink-0 rounded bg-red-500/15 px-2 py-0.5 text-xs font-semibold text-red-400"
+      className="min-h-11 shrink-0 rounded bg-red-500/15 px-2 text-xs font-semibold text-red-400"
     >
       Not saved · Retry
     </button>

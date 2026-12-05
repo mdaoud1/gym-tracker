@@ -11,6 +11,9 @@ import {
 } from '../data/index.ts'
 import { todayPlan, type TodayPlan } from '../domain/index.ts'
 import { AccountScreen } from './AccountScreen.tsx'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { FinishedWorkouts } from './useFinishedWorkouts.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
@@ -32,7 +35,7 @@ type TodayProps = {
   onWorkoutFinished: () => void
 }
 
-const layer = 'absolute inset-0 overflow-y-auto overscroll-contain bg-zinc-950'
+const layer = 'absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950'
 
 /**
  * The Today tab's screen stack: Today (start or the workout in progress) with Account on top.
@@ -66,7 +69,7 @@ export function TodayScreen({
 
   return (
     <div className="absolute inset-0">
-      <div inert={accountOpen} className="absolute inset-0 overflow-y-auto overscroll-contain">
+      <div inert={accountOpen} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
         <TodayHome {...props} header={header} />
       </div>
       {accountOpen && (
@@ -129,16 +132,9 @@ function TodayHome({
     <div className="flex flex-col gap-4 p-4">
       {header}
       {splits.status === 'error' || finished.status === 'error' || workout.status === 'error' ? (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your next split day. Check your connection and try again.
-          </p>
-          <button type="button" onClick={retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
+        <LoadError what="your next split day" retry={retry} />
       ) : plan === null || start === null ? (
-        <p className="text-zinc-400">Loading…</p>
+        <Loading what="your next split day" />
       ) : plan.kind === 'next' ? (
         (() => {
           const pickedDay =
@@ -174,14 +170,7 @@ function EmptyPlan({ plan, onOpenSplits }: { plan: Exclude<Plan, { kind: 'next' 
       : plan.kind === 'no-active-split'
         ? 'No split is active. Mark one active to see your next split day here.'
         : `“${plan.split.name}” has no split days yet. Add some to see your next split day here.`
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-zinc-400">{message}</p>
-      <button type="button" onClick={onOpenSplits} className={`${button} bg-emerald-600 text-white`}>
-        Go to Splits
-      </button>
-    </div>
-  )
+  return <EmptyState message={message} action={{ label: 'Go to Splits', onClick: onOpenSplits }} />
 }
 
 function NextSplitDay({
@@ -234,13 +223,13 @@ function NextSplitDay({
           )}
         </div>
         {day.id !== suggestedId && (
-          <button type="button" onClick={() => onPick(suggestedId)} className="mt-1 text-sm text-zinc-400 underline">
+          <button type="button" onClick={() => onPick(suggestedId)} className="min-h-11 text-sm text-zinc-400 underline">
             Back to next in rotation
           </button>
         )}
       </div>
       {day.exercises.length === 0 ? (
-        <p className="text-zinc-400">No exercises on this split day yet. Add them in Splits.</p>
+        <EmptyState message="No exercises on this split day yet. Add them in Splits." />
       ) : (
         <ul className="flex flex-col gap-2">
           {day.exercises.map((item) => {

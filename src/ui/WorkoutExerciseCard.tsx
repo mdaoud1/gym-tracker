@@ -268,7 +268,7 @@ export function WorkoutExerciseCard({
                   type="button"
                   aria-label={`Edit set ${set.setNumber}`}
                   onClick={() => setEditingSetId(set.id)}
-                  className={`flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded text-left text-sm tabular-nums active:bg-zinc-800 ${
+                  className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded text-left text-sm tabular-nums active:bg-zinc-800 ${
                     set.isWarmup ? 'text-zinc-500' : ''
                   }`}
                 >

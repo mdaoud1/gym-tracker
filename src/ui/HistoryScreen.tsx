@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { workoutRepository, type FinishedWorkoutSummary, type Workout } from '../data/index.ts'
 import { formatDuration } from '../domain/index.ts'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { WorkoutHistory } from './useWorkoutHistory.ts'
 import { WorkoutScreen } from './WorkoutScreen.tsx'
-
-const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
 /** Finished workouts newest first; tapping one opens it in the workout screen in finished mode. */
 export function HistoryScreen({
@@ -72,20 +73,11 @@ export function HistoryScreen({
           Couldn't open that workout. Check your connection and try again.
         </p>
       )}
-      {history.status === 'loading' && <p className="text-zinc-400">Loading workouts…</p>}
-      {history.status === 'error' && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your workouts. Check your connection and try again.
-          </p>
-          <button type="button" onClick={history.retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
-      )}
+      {history.status === 'loading' && <Loading what="workouts" />}
+      {history.status === 'error' && <LoadError what="your workouts" retry={history.retry} />}
       {history.status === 'ready' &&
         (history.summaries.length === 0 ? (
-          <p className="text-zinc-400">No finished workouts yet. Finish one and it shows up here.</p>
+          <EmptyState message="No finished workouts yet. Finish one and it shows up here." />
         ) : (
           <ul className="flex flex-col gap-2">
             {history.summaries.map((summary) => (
@@ -122,7 +114,7 @@ function SummaryRow({
       type="button"
       onClick={onOpen}
       disabled={opening}
-      className="flex w-full flex-col items-start gap-1 rounded-lg bg-zinc-900 p-3 text-left ring-1 ring-zinc-800 disabled:opacity-60"
+      className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg bg-zinc-900 p-3 text-left ring-1 ring-zinc-800 active:bg-zinc-800 disabled:opacity-60"
     >
       <span className="flex w-full items-baseline justify-between gap-2">
         <span className="min-w-0 truncate font-semibold">{summary.splitDayName ?? 'Workout'}</span>

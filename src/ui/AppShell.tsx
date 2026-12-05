@@ -16,6 +16,7 @@ import { TodayScreen } from './TodayScreen.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
+import { useKeepFocusedFieldVisible } from './useKeepFocusedFieldVisible.ts'
 import { useSplits } from './useSplits.ts'
 import { useWorkoutHistory } from './useWorkoutHistory.ts'
 import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
@@ -53,6 +54,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
   const bodyWeights = useBodyWeights(bodyWeightRepository)
+  useKeepFocusedFieldVisible()
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -78,7 +80,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'history'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'history'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
           <HistoryScreen
             history={history}
             library={library}
@@ -89,13 +91,13 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
           <ExercisesTab library={library} workoutRepository={workoutRepository} />
         </section>
-        <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
           <SplitsScreen splits={splits} library={library} />
         </section>
-        <section hidden={tab !== 'body'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'body'} className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain">
           <BodyScreen bodyWeights={bodyWeights} />
         </section>
       </main>

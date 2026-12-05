@@ -31,7 +31,7 @@ export function PrBadge({ prs }: { prs: SetPrs | undefined }) {
         type="button"
         aria-label={`${BADGE_LABEL[badge]} PR on set ${prs.set.setNumber}: show PRs`}
         onClick={() => setOpen(true)}
-        className="flex min-h-9 shrink-0 items-center px-1"
+        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center px-1"
       >
         <Badge type={badge} />
       </button>
