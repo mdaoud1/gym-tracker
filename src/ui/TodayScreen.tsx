@@ -1,25 +1,32 @@
-import { useMemo, useState } from 'react'
-import { workoutRepository, type Exercise, type Split, type SplitDay, type WorkoutWriteError } from '../data/index.ts'
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  workoutRepository,
+  type AuthRepository,
+  type AuthSession,
+  type ExportRepository,
+  type Exercise,
+  type Split,
+  type SplitDay,
+  type WorkoutWriteError,
+} from '../data/index.ts'
 import { todayPlan, type TodayPlan } from '../domain/index.ts'
+import { AccountScreen } from './AccountScreen.tsx'
+import { EmptyState } from './EmptyState.tsx'
+import { LoadError } from './LoadError.tsx'
+import { Loading } from './Loading.tsx'
 import type { FinishedWorkouts } from './useFinishedWorkouts.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 import type { SplitsState } from './useSplits.ts'
 import type { WorkoutInProgress } from './useWorkoutInProgress.ts'
 import { WorkoutScreen } from './WorkoutScreen.tsx'
+import { scrollLayer } from './scrollLayer.ts'
 
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
 
 /** What Today shows once splits and finished workouts have loaded. */
 type Plan = TodayPlan<Split, SplitDay>
 
-export function TodayScreen({
-  splits,
-  finished,
-  library,
-  workout,
-  onOpenSplits,
-  onWorkoutFinished,
-}: {
+type TodayProps = {
   splits: SplitsState
   finished: FinishedWorkouts
   library: ExerciseLibrary
@@ -27,7 +34,64 @@ export function TodayScreen({
   onOpenSplits: () => void
   /** A workout was finished here (History reloads). */
   onWorkoutFinished: () => void
-}) {
+}
+
+const layer = `${scrollLayer} bg-zinc-950`
+
+/**
+ * The Today tab's screen stack: Today (start or the workout in progress) with Account on top.
+ * Today stays mounted in its own scroll area, so Back returns to it as it was and a workout keeps running.
+ */
+export function TodayScreen({
+  session,
+  auth,
+  exports,
+  ...props
+}: TodayProps & { session: AuthSession; auth: AuthRepository; exports: ExportRepository }) {
+  const [accountOpen, setAccountOpen] = useState(false)
+  const inWorkout = props.workout.status === 'ready' && props.workout.workout !== null
+
+  const header = (
+    <div className="flex items-center gap-3">
+      {/* The workout shows its own title. */}
+      {!inWorkout && <h1 className="min-w-0 flex-1 text-2xl font-bold">Today</h1>}
+      <button
+        type="button"
+        onClick={() => setAccountOpen(true)}
+        aria-label="Account"
+        className="-mr-2 ml-auto flex size-11 shrink-0 items-center justify-center rounded-full text-zinc-400 active:bg-zinc-800"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6" fill="none" stroke="currentColor" strokeWidth={2}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
+  )
+
+  return (
+    <div className="absolute inset-0">
+      <div inert={accountOpen} className={scrollLayer}>
+        <TodayHome {...props} header={header} />
+      </div>
+      {accountOpen && (
+        <div className={`${layer} z-10`}>
+          <AccountScreen session={session} auth={auth} exports={exports} onBack={() => setAccountOpen(false)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TodayHome({
+  header,
+  splits,
+  finished,
+  library,
+  workout,
+  onOpenSplits,
+  onWorkoutFinished,
+}: TodayProps & { header: ReactNode }) {
   // A split day picked by hand replaces the suggestion until the suggestion itself changes
   // (a workout is finished) or the picked day leaves the split. Starting it moves the rotation on from it.
   const [picked, setPicked] = useState<{ suggestedId: string; dayId: string } | null>(null)
@@ -42,6 +106,7 @@ export function TodayScreen({
   if (workout.status === 'ready' && workout.workout) {
     return (
       <div className="flex flex-col gap-4 p-4">
+        {header}
         <WorkoutScreen
           key={workout.workout.id}
           workout={workout.workout}
@@ -67,17 +132,11 @@ export function TodayScreen({
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      {header}
       {splits.status === 'error' || finished.status === 'error' || workout.status === 'error' ? (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-sm text-red-400">
-            Couldn't load your next split day. Check your connection and try again.
-          </p>
-          <button type="button" onClick={retry} className={`${button} bg-zinc-800`}>
-            Retry
-          </button>
-        </div>
+        <LoadError what="your next split day" retry={retry} />
       ) : plan === null || start === null ? (
-        <p className="text-zinc-400">Loading…</p>
+        <Loading what="your next split day" />
       ) : plan.kind === 'next' ? (
         (() => {
           const pickedDay =
@@ -113,14 +172,7 @@ function EmptyPlan({ plan, onOpenSplits }: { plan: Exclude<Plan, { kind: 'next' 
       : plan.kind === 'no-active-split'
         ? 'No split is active. Mark one active to see your next split day here.'
         : `“${plan.split.name}” has no split days yet. Add some to see your next split day here.`
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-zinc-400">{message}</p>
-      <button type="button" onClick={onOpenSplits} className={`${button} bg-emerald-600 text-white`}>
-        Go to Splits
-      </button>
-    </div>
-  )
+  return <EmptyState message={message} action={{ label: 'Go to Splits', onClick: onOpenSplits }} />
 }
 
 function NextSplitDay({
@@ -146,7 +198,6 @@ function NextSplitDay({
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h1 className="text-2xl font-bold">Today</h1>
         <p className="text-sm text-zinc-400">
           {/* The list's days come ordered by position, so the index is the day's place in the rotation. */}
           {split.name} · Day {split.days.findIndex((d) => d.id === day.id) + 1} of {split.days.length}
@@ -174,13 +225,13 @@ function NextSplitDay({
           )}
         </div>
         {day.id !== suggestedId && (
-          <button type="button" onClick={() => onPick(suggestedId)} className="mt-1 text-sm text-zinc-400 underline">
+          <button type="button" onClick={() => onPick(suggestedId)} className="min-h-11 text-sm text-zinc-400 underline">
             Back to next in rotation
           </button>
         )}
       </div>
       {day.exercises.length === 0 ? (
-        <p className="text-zinc-400">No exercises on this split day yet. Add them in Splits.</p>
+        <EmptyState message="No exercises on this split day yet. Add them in Splits." />
       ) : (
         <ul className="flex flex-col gap-2">
           {day.exercises.map((item) => {

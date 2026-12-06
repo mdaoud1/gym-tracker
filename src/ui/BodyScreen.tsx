@@ -12,8 +12,10 @@ import {
 } from '../domain/index.ts'
 import { BodyWeightChart } from './BodyWeightChart.tsx'
 import { calendarDayUtc } from './calendarDay.ts'
+import { EmptyState } from './EmptyState.tsx'
 import { LoadError } from './LoadError.tsx'
 import { deviceClock, localDate } from './deviceClock.ts'
+import { Loading } from './Loading.tsx'
 import { setInputClass, toNumber } from './setDraft.ts'
 import type { BodyWeights } from './useBodyWeights.ts'
 
@@ -37,7 +39,7 @@ export function BodyScreen({ bodyWeights }: { bodyWeights: BodyWeights }) {
   return (
     <div className="flex flex-col gap-4 p-4">
       <h1 className="text-2xl font-bold">Body weight</h1>
-      {bodyWeights.status === 'loading' && <p className="text-zinc-400">Loading body weights…</p>}
+      {bodyWeights.status === 'loading' && <Loading what="body weights" />}
       {bodyWeights.status === 'error' && <LoadError what="your body weights" retry={bodyWeights.retry} />}
       {bodyWeights.status === 'ready' && (
         <>
@@ -157,7 +159,7 @@ function EntryList({
   entries: readonly BodyWeight[]
   remove: (id: string) => Promise<DeleteBodyWeightResult>
 }) {
-  if (entries.length === 0) return <p className="text-zinc-400">No body weights yet. Log one above.</p>
+  if (entries.length === 0) return <EmptyState message="No body weights yet. Log one above." />
   return (
     <ul className="flex flex-col gap-2">
       {bodyWeightsNewestFirst(entries).map((entry) => (

@@ -4,11 +4,12 @@ import { ExerciseDetailScreen } from './ExerciseDetailScreen.tsx'
 import { blankInput, ExerciseFormScreen, inputFromExercise } from './ExerciseFormScreen.tsx'
 import { ExercisesScreen } from './ExercisesScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
+import { scrollLayer } from './scrollLayer.ts'
 
 /** The form on top of the stack: a new custom exercise (name prefilled, e.g. from search), or an edit. */
 type FormState = { kind: 'new'; name: string } | { kind: 'edit'; exerciseId: string }
 
-const layer = 'absolute inset-0 overflow-y-auto overscroll-contain bg-zinc-950'
+const layer = `${scrollLayer} bg-zinc-950`
 
 /**
  * The Exercises tab's screen stack: the library list, an exercise's detail on top, and the
@@ -33,7 +34,7 @@ export function ExercisesTab({
 
   return (
     <div className="absolute inset-0">
-      <div inert={open !== undefined || showForm} className="absolute inset-0 overflow-y-auto overscroll-contain">
+      <div inert={open !== undefined || showForm} className={scrollLayer}>
         <ExercisesScreen library={library} onOpen={setOpenId} onNew={(name) => setForm({ kind: 'new', name })} />
       </div>
       {ready && open && (

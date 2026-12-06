@@ -218,7 +218,7 @@ function ChipGroup(props: {
             type="button"
             aria-pressed={option.selected}
             onClick={option.onClick}
-            className={`h-9 rounded-full px-4 text-sm font-semibold capitalize ${
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold capitalize ${
               option.selected ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
             }`}
           >

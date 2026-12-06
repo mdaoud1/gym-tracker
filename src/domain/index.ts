@@ -68,3 +68,20 @@ export type {
 export { DEFAULT_SPLIT_TARGETS, stepTarget, validateSplitTargets } from './splitTargets.ts'
 export { duplicateName, validName } from './names.ts'
 export { byName, byPosition, isExactReorder, moveItem, nextPosition } from './positions.ts'
+export type {
+  BodyWeightRow,
+  ExerciseRow,
+  ExportRows,
+  ExportTableName,
+  ExportTables,
+  ExportUser,
+  ProfileRow,
+  SetRow,
+  SplitDayExerciseRow,
+  SplitDayRow,
+  SplitRow,
+  UserDataExport,
+  WorkoutExerciseRow,
+  WorkoutRow,
+} from './userDataExport.ts'
+export { buildUserDataExport, exportFileName } from './userDataExport.ts'

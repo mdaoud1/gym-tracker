@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import {
   bodyWeightRepository,
   exerciseRepository,
+  exportRepository,
   splitRepository,
   workoutRepository,
   type AuthRepository,
@@ -16,9 +17,11 @@ import { TodayScreen } from './TodayScreen.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
+import { useKeepFocusedFieldVisible } from './useKeepFocusedFieldVisible.ts'
 import { useSplits } from './useSplits.ts'
 import { useWorkoutHistory } from './useWorkoutHistory.ts'
 import { useWorkoutInProgress } from './useWorkoutInProgress.ts'
+import { scrollLayer } from './scrollLayer.ts'
 
 type Tab = 'today' | 'history' | 'exercises' | 'splits' | 'body'
 
@@ -53,6 +56,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
   const bodyWeights = useBodyWeights(bodyWeightRepository)
+  useKeepFocusedFieldVisible()
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
   return (
@@ -62,8 +66,12 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
       style={standaloneHeight()}
       className="fixed inset-x-0 top-0 bottom-0 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-zinc-100">
       <main className="relative min-h-0 flex-1">
-        <section hidden={tab !== 'today'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        {/* Today manages its own scroll areas: Account opens on top of it. */}
+        <section hidden={tab !== 'today'} className="absolute inset-0">
           <TodayScreen
+            session={session}
+            auth={auth}
+            exports={exportRepository}
             splits={splits}
             finished={finished}
             library={library}
@@ -75,7 +83,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'history'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'history'} className={scrollLayer}>
           <HistoryScreen
             history={history}
             library={library}
@@ -86,13 +94,13 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             }}
           />
         </section>
-        <section hidden={tab !== 'exercises'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'exercises'} className={scrollLayer}>
           <ExercisesTab library={library} workoutRepository={workoutRepository} />
         </section>
-        <section hidden={tab !== 'splits'} className="absolute inset-0 overflow-y-auto overscroll-contain">
-          <SplitsScreen splits={splits} library={library} session={session} auth={auth} />
+        <section hidden={tab !== 'splits'} className={scrollLayer}>
+          <SplitsScreen splits={splits} library={library} />
         </section>
-        <section hidden={tab !== 'body'} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        <section hidden={tab !== 'body'} className={scrollLayer}>
           <BodyScreen bodyWeights={bodyWeights} />
         </section>
       </main>
