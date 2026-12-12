@@ -107,6 +107,7 @@ export function AccountScreen({
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
         </div>
+        <p className="text-center text-xs text-zinc-500">v1.0</p>
       </div>
     </div>
   )
