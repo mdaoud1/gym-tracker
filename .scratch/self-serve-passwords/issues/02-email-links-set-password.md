@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-human
+**Status:** done
 
 - [x] Domain: `parseAuthLink(search)` returns `{ kind: 'invite' | 'recovery', tokenHash }` or null. Unit tested: invite, recovery, missing or empty token, unknown type, extra params, encoded values.
 - [x] `AuthRepository.verifyEmailLink(kind, tokenHash)` uses token-hash verification. It returns a session, or `expired-or-used | network | unknown`. Unit tests cover the error mapping. A contract test checks that a garbage hash returns `expired-or-used`.
@@ -14,7 +14,7 @@
 - [x] Invite and recovery copy on Set your password. After saving in Safari (not standalone) a done screen shows the home-screen hint and a Continue button. If already standalone, the app opens straight away.
 - [x] Expired/used: recovery offers a way to ask for a new reset. Until 03 lands, this can return to sign-in. Invite says to ask the person who invited you for a new invite.
 - [x] Invite and Reset Password email templates kept in the repo's Supabase folder, linking to `{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=invite|recovery`.
-- [ ] Owner check (own account, built-in sender): paste the Reset Password template, use "Send password recovery" from the dashboard, tap the link, set a password, sign in with it.
+- [x] Owner check (own account; custom SMTP, because Supabase only allows template edits with custom SMTP): paste the Reset Password template, use "Send password recovery" from the dashboard, tap the link, set a password, sign in with it.
 - [x] `tsc --noEmit` and `vitest run` pass.
 
 ## Comments
@@ -27,3 +27,5 @@
 - Expired recovery: "Go to sign in" for now; ticket 03 can point it at Forgot password.
 - `isStandalone()` moved to `src/ui/standalone.ts` and reused by `AppShell`.
 - Templates: `supabase/templates/invite.html` and `recovery.html` (subject in the top comment).
+
+**2026-12-12:** Owner check passed on iPhone after deploying to production: the reset link opened Set your password and the new password worked. The first try opened signed in because production still ran `main` without link handling, and Supabase only allows template edits once custom SMTP is set (moved that part of 04 earlier).
