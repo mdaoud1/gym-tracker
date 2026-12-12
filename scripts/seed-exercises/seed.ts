@@ -10,7 +10,8 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/data/supabase/database.types.ts'
 import {
   builtInExerciseId,
-  COMPOUND_OVERRIDES,
+  COMPOUND_LIFTS,
+  NAME_OVERRIDES,
   toBuiltInExercise,
   type BuiltInExercisePlan,
   type DatasetExercise,
@@ -23,7 +24,7 @@ const BUCKET = 'exercise-images'
 const UPLOAD_CONCURRENCY = 8
 const UPSERT_BATCH_SIZE = 200
 
-// Printed after seeding for the owner to spot-check; fixes go into COMPOUND_OVERRIDES.
+// Printed after seeding for the owner to spot-check; the compound list is COMPOUND_LIFTS.
 const MAIN_LIFTS: Record<string, string> = {
   squat: 'Barbell_Squat',
   'front squat': 'Front_Barbell_Squat',
@@ -81,7 +82,7 @@ async function main() {
 
   const dataset = (await (await fetchOk(`${DATASET_BASE}/dist/exercises.json`)).json()) as DatasetExercise[]
   const plans = dataset
-    .map((record) => toBuiltInExercise(record, COMPOUND_OVERRIDES))
+    .map((record) => toBuiltInExercise(record, COMPOUND_LIFTS, NAME_OVERRIDES))
     .filter((plan): plan is BuiltInExercisePlan => plan !== null)
   console.log(`Dataset: ${dataset.length} records, ${plans.length} to seed (stretching and cardio skipped).`)
 

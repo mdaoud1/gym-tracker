@@ -47,9 +47,34 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'body', label: 'Body' },
 ]
 
+// The open tab is remembered on this device, so reopening the app (iOS often reloads it after it was
+// backgrounded) lands on the same tab.
+const TAB_KEY = 'gym-tracker:tab'
+
+function loadTab(): Tab {
+  try {
+    const saved = localStorage.getItem(TAB_KEY)
+    return tabs.find(({ id }) => id === saved)?.id ?? 'today'
+  } catch {
+    return 'today'
+  }
+}
+
+function saveTab(tab: Tab) {
+  try {
+    localStorage.setItem(TAB_KEY, tab)
+  } catch {
+    // Storage unavailable: the tab just isn't remembered.
+  }
+}
+
 /** The signed-in app: one screen per tab above a bottom tab bar. */
 export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRepository }) {
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTabState] = useState<Tab>(loadTab)
+  function setTab(next: Tab) {
+    setTabState(next)
+    saveTab(next)
+  }
   const library = useExerciseLibrary(exerciseRepository)
   const splits = useSplits(splitRepository)
   const finished = useFinishedWorkouts(workoutRepository)
