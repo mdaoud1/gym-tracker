@@ -1,6 +1,6 @@
 # Self-serve passwords (post-v1) — brief for /to-spec
 
-**Status:** needs-triage
+**Status:** specced → `spec.md`
 
 Decided by the owner on 2026-12-12 (option 1 of two):
 
