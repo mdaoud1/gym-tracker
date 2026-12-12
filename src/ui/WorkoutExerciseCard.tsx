@@ -77,6 +77,8 @@ export function WorkoutExerciseCard({
   expanded,
   onToggleExpanded,
   onRemove,
+  savedDraft = null,
+  onDraftChange,
 }: {
   item: WorkoutExercise
   /** Last time and Heaviest ever; null while loading. */
@@ -97,13 +99,21 @@ export function WorkoutExerciseCard({
   expanded: boolean
   onToggleExpanded: () => void
   onRemove: () => void
+  /** An unsaved entry draft remembered from before the app was reloaded; null shows the prefill. */
+  savedDraft?: SetDraft | null
+  /** Called with the entry draft whenever it changes (null once the set is logged). */
+  onDraftChange?: (draft: SetDraft | null) => void
 }) {
   // The logged set open in the inline editor, if any.
   const [editingSetId, setEditingSetId] = useState<string | null>(null)
   // Removing an exercise with logged sets asks first (inline, under the header).
   const [confirmingRemove, setConfirmingRemove] = useState(false)
   // What the user changed in the entry row; null shows the prefill. Reset after each logged set.
-  const [draft, setDraft] = useState<SetDraft | null>(null)
+  const [draft, setDraftState] = useState<SetDraft | null>(savedDraft)
+  function setDraft(next: SetDraft | null) {
+    setDraftState(next)
+    onDraftChange?.(next)
+  }
   const [failures, setFailures] = useState<SetInputFailure[]>([])
 
   const prefill = prefillSet({

@@ -20,19 +20,56 @@ export type DatasetExercise = {
 export const BUILT_IN_EXERCISE_NAMESPACE = 'd4834b3e-ba38-4911-ab21-3ea65f718059'
 
 /**
- * Hand-checked fixes to the dataset's `mechanic`, keyed by dataset id; these win over the dataset.
- * The main lifts (see the seed's spot-check list) are all `compound` in the dataset already.
+ * The built-ins marked compound, by dataset id: the owner's hand-picked major lifts. Everything else built-in
+ * is not compound (the dataset's `mechanic` is ignored: it marks ~480 exercises compound).
  */
-export const COMPOUND_OVERRIDES: Readonly<Record<string, boolean>> = {
-  // Rows: multi-joint pulls the dataset marks as isolation.
-  Alternating_Kettlebell_Row: true,
-  Lying_Cambered_Barbell_Row: true,
-  // Flyes and curls: single-joint moves the dataset marks as compound.
-  Incline_Dumbbell_Flyes: false,
-  'Incline_Dumbbell_Flyes_-_With_A_Twist': false,
-  Decline_Dumbbell_Flyes: false,
-  Drag_Curl: false,
-  High_Cable_Curls: false,
+export const COMPOUND_LIFTS: ReadonlySet<string> = new Set([
+  // Squat and leg press
+  'Barbell_Squat',
+  'Barbell_Full_Squat',
+  'Front_Barbell_Squat',
+  'Box_Squat',
+  'Hack_Squat',
+  'Barbell_Hack_Squat',
+  'Smith_Machine_Squat',
+  'Leg_Press',
+  // Bench
+  'Barbell_Bench_Press_-_Medium_Grip',
+  'Barbell_Incline_Bench_Press_-_Medium_Grip',
+  'Decline_Barbell_Bench_Press',
+  'Close-Grip_Barbell_Bench_Press',
+  'Dumbbell_Bench_Press',
+  'Smith_Machine_Bench_Press',
+  'Smith_Machine_Incline_Bench_Press',
+  // Deadlift
+  'Barbell_Deadlift',
+  'Sumo_Deadlift',
+  'Romanian_Deadlift',
+  'Trap_Bar_Deadlift',
+  'Rack_Pulls',
+  'Stiff-Legged_Barbell_Deadlift',
+  // Overhead press
+  'Standing_Military_Press',
+  'Seated_Barbell_Military_Press',
+  'Dumbbell_Shoulder_Press',
+  'Push_Press',
+  // Rows and pulls
+  'Bent_Over_Barbell_Row',
+  'T-Bar_Row_with_Handle',
+  'One-Arm_Dumbbell_Row',
+  'Pullups',
+  'Chin-Up',
+  // Other
+  'Parallel_Bar_Dip',
+  'Barbell_Hip_Thrust',
+  'Barbell_Lunge',
+  'Good_Morning',
+  'Power_Clean',
+])
+
+/** Owner's renames of dataset names, keyed by dataset id; these win over the dataset. */
+export const NAME_OVERRIDES: Readonly<Record<string, string>> = {
+  Butterfly: 'Pec Deck',
 }
 
 /** Not weight × reps (timed or stretches): out of scope for v1. */
@@ -69,7 +106,8 @@ export function builtInExerciseId(datasetId: string): string {
 /** Maps a dataset record to the row to upsert, or null if the record is not seeded. */
 export function toBuiltInExercise(
   record: DatasetExercise,
-  compoundOverrides: Readonly<Record<string, boolean>>,
+  compoundLifts: ReadonlySet<string>,
+  nameOverrides: Readonly<Record<string, string>> = {},
 ): BuiltInExercisePlan | null {
   if (SKIPPED_CATEGORIES.has(record.category)) return null
   const id = builtInExerciseId(record.id)
@@ -78,11 +116,11 @@ export function toBuiltInExercise(
     row: {
       id,
       owner_id: null,
-      name: record.name,
+      name: nameOverrides[record.id] ?? record.name,
       primary_muscles: record.primaryMuscles,
       equipment: record.equipment,
       instructions: record.instructions.length > 0 ? record.instructions.join('\n') : null,
-      is_compound: compoundOverrides[record.id] ?? record.mechanic === 'compound',
+      is_compound: compoundLifts.has(record.id),
       archived_at: null,
     },
     image: firstImage ? { sourcePath: firstImage, storagePath: `${id}${extensionOf(firstImage)}` } : null,

@@ -7,6 +7,18 @@ import { LoadError } from './LoadError.tsx'
 import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
+/** Library groups shown as chips beside the muscles: your own exercises, or compound lifts. */
+export type ExerciseGroup = 'mine' | 'compound'
+
+const GROUPS: { value: ExerciseGroup; label: string }[] = [
+  { value: 'compound', label: 'Compound' },
+  { value: 'mine', label: 'Mine' },
+]
+
+function inGroup(exercise: Exercise, group: ExerciseGroup): boolean {
+  return group === 'mine' ? !exercise.isBuiltIn : exercise.isCompound
+}
+
 export function ExercisesScreen({
   library,
   onOpen,
@@ -20,6 +32,7 @@ export function ExercisesScreen({
   // Held here (this screen stays mounted while hidden), so the search survives switching tabs.
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState<Muscle | null>(null)
+  const [group, setGroup] = useState<ExerciseGroup | null>(null)
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-2 p-4 pb-2">
@@ -34,7 +47,20 @@ export function ExercisesScreen({
           </button>
         )}
       </div>
-      <SearchControls query={query} onQueryChange={setQuery} muscle={muscle} onMuscleChange={setMuscle} />
+      <SearchControls
+        query={query}
+        onQueryChange={setQuery}
+        muscle={muscle}
+        onMuscleChange={(next) => {
+          setMuscle(next)
+          setGroup(null)
+        }}
+        group={group}
+        onGroupChange={(next) => {
+          setGroup(next)
+          setMuscle(null)
+        }}
+      />
       {library.status === 'loading' && <Loading what="exercises" className="px-4" />}
       {library.status === 'error' && (
         <div className="p-4">
@@ -47,10 +73,12 @@ export function ExercisesScreen({
           onOpen={onOpen}
           query={query}
           muscle={muscle}
+          group={group}
           onNew={() => onNew(query.trim())}
           onClear={() => {
             setQuery('')
             setMuscle(null)
+            setGroup(null)
           }}
         />
       )}
@@ -64,9 +92,13 @@ export function SearchControls(props: {
   onQueryChange: (query: string) => void
   muscle: Muscle | null
   onMuscleChange: (muscle: Muscle | null) => void
+  /** Shows the group chips (Compound, Mine) when given; groups and muscles select one at a time. */
+  group?: ExerciseGroup | null
+  onGroupChange?: (group: ExerciseGroup | null) => void
 }) {
+  const group = props.group ?? null
   const chip = (label: string, value: Muscle | null) => {
-    const selected = props.muscle === value
+    const selected = group === null && props.muscle === value
     return (
       <button
         key={label}
@@ -101,6 +133,24 @@ export function SearchControls(props: {
       </div>
       <div role="group" aria-label="Filter by muscle" className="flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
         {chip('All', null)}
+        {props.onGroupChange &&
+          GROUPS.map(({ value, label }) => {
+            const selected = group === value
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                // Tapping the selected group again clears the filter.
+                onClick={() => props.onGroupChange?.(selected ? null : value)}
+                className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${
+                  selected ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          })}
         {MUSCLES.map((m) => chip(m, m))}
       </div>
     </div>
@@ -112,15 +162,34 @@ export function ExerciseList(props: {
   exercises: Exercise[]
   query: string
   muscle: Muscle | null
+  /** Only this group's exercises. */
+  group?: ExerciseGroup | null
   onClear: () => void
   onNew: () => void
   onOpen: (exerciseId: string) => void
   /** The empty state's add button. */
   newLabel?: string
 }) {
-  const { exercises, query, muscle, onClear, onNew, onOpen, newLabel = '+ New exercise' } = props
-  const results = useMemo(() => searchExercises(exercises, query, muscle), [exercises, query, muscle])
+  const { exercises, query, muscle, group = null, onClear, onNew, onOpen, newLabel = '+ New exercise' } = props
+  const results = useMemo(
+    () =>
+      searchExercises(
+        group === null ? exercises : exercises.filter((exercise) => inGroup(exercise, group)),
+        query,
+        muscle,
+      ),
+    [exercises, query, muscle, group],
+  )
   if (results.length === 0) {
+    if (group === 'mine' && query.trim() === '') {
+      return (
+        <EmptyState
+          className="mx-4 mt-2"
+          message="No custom exercises yet. Add your own, or duplicate a built-in to edit it."
+          action={{ label: newLabel, onClick: onNew }}
+        />
+      )
+    }
     if (query.trim() === '' && muscle === null) {
       return <EmptyState className="mx-4 mt-2" message="No exercises yet." action={{ label: newLabel, onClick: onNew }} />
     }
@@ -131,7 +200,9 @@ export function ExerciseList(props: {
           <>
             No exercises match
             {query.trim() !== '' && <> “{query.trim()}”</>}
-            {muscle !== null && <> in {muscle}</>}. Try another word or muscle, or add it as your own.
+            {muscle !== null && <> in {muscle}</>}
+            {group === 'mine' && <> in your custom exercises</>}
+            {group === 'compound' && <> in compound lifts</>}. Try another word or muscle, or add it as your own.
           </>
         }
         action={{ label: 'Clear filters', onClick: onClear }}

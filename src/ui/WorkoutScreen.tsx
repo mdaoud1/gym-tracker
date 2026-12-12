@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { isNotSaved, type FinishResult, type Workout, type WorkoutRepository, type WorkoutWriteError } from '../data/index.ts'
 import type { Exercise } from '../data/index.ts'
 import { EmptyState } from './EmptyState.tsx'
@@ -13,6 +13,8 @@ import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard, type ExerciseHistoryLines } from './WorkoutExerciseCard.tsx'
 import { TimerHeader } from './TimerHeader.tsx'
 import { useDragReorder } from './useDragReorder.ts'
+import type { SetDraft } from './setDraft.ts'
+import { loadWorkoutView, saveWorkoutView, type WorkoutViewMemory } from './workoutViewMemory.ts'
 
 const DISCARD_ERROR_TEXT: Record<WorkoutWriteError, string> = {
   'invalid-input': "Couldn't discard the workout.",
@@ -48,8 +50,41 @@ export function WorkoutScreen({
   const { session, state } = useWorkoutSession(repository, loaded)
   const { workout } = state
   const [confirmingFinish, setConfirmingFinish] = useState(false)
-  // One exercise open at a time to keep the screen short: the first one when the workout opens.
-  const [expandedId, setExpandedId] = useState<string | null>(() => workout.exercises[0]?.id ?? null)
+  // The in-progress workout remembers its open card and entry drafts on this device, so they survive iOS
+  // reloading the app after it was backgrounded. Finished workouts (History) don't.
+  const remember = isInProgress(workout)
+  const memory = useRef<WorkoutViewMemory | null>(null)
+  if (memory.current === null) {
+    memory.current = (remember ? loadWorkoutView(workout.id) : null) ?? {
+      workoutId: workout.id,
+      expandedId: null,
+      drafts: {},
+    }
+  }
+  function updateMemory(change: Partial<WorkoutViewMemory>) {
+    if (!memory.current) return
+    memory.current = { ...memory.current, ...change }
+    if (remember) saveWorkoutView(memory.current)
+  }
+  function changeDraft(workoutExerciseId: string, draft: SetDraft | null) {
+    const drafts = { ...memory.current?.drafts }
+    if (draft) drafts[workoutExerciseId] = draft
+    else delete drafts[workoutExerciseId]
+    updateMemory({ drafts })
+  }
+  // One exercise open at a time to keep the screen short: the remembered one, else the first one. A
+  // finished workout (History) opens with every card collapsed.
+  const [expandedId, setExpandedIdState] = useState<string | null>(() => {
+    if (!remember) return null
+    const remembered = memory.current?.expandedId
+    if (remembered && workout.exercises.some((item) => item.id === remembered)) return remembered
+    return workout.exercises[0]?.id ?? null
+  })
+  function setExpandedId(next: string | null | ((current: string | null) => string | null)) {
+    const value = typeof next === 'function' ? next(expandedId) : next
+    setExpandedIdState(value)
+    updateMemory({ expandedId: value })
+  }
   const reorder = useDragReorder<HTMLUListElement>((from, to) => {
     const moved = workout.exercises[from]
     if (moved) session.moveExercise(moved.id, to - from)
@@ -120,6 +155,8 @@ export function WorkoutScreen({
                 expanded={item.id === expandedId}
                 onToggleExpanded={() => setExpandedId((current) => (current === item.id ? null : item.id))}
                 onRemove={() => session.removeExercise(item.id)}
+                savedDraft={memory.current?.drafts[item.id] ?? null}
+                onDraftChange={(draft) => changeDraft(item.id, draft)}
               />
             )
           })}
