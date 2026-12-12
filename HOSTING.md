@@ -19,3 +19,11 @@ Read only when doing deploy work. Vercel free tier; HTTPS is required for the PW
 
 ## Log
 Record deploy-related changes or gotchas here as they happen.
+
+- 2026-12-12 — First production deploy.
+  - Production URL: `https://gym-tracker-ruddy-tau.vercel.app` (public). The team-scoped aliases (`gym-tracker-mohammad-7a8d.vercel.app`, `gym-tracker-git-main-…`) and every per-deploy URL sit behind Vercel Deployment Protection (302 to Vercel login): never hand those out.
+  - Vercel: preset Vite, output `dist`, Node 22; env vars `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` only, for Production and Preview.
+  - Supabase Auth URL Configuration: Site URL = production URL; Redirect URLs = `https://gym-tracker-ruddy-tau.vercel.app/**` and `https://gym-tracker-*-mohammad-7a8d.vercel.app/**`. Sign-up disabled, email autoconfirm on (checked via `/auth/v1/settings`).
+  - Gotcha: deploys are BLOCKED ("account configuration") when the commit author email isn't one Vercel can tie to the owner. Commits must use the owner's GitHub-verified email (repo-local `git config user.email`).
+  - Gotcha: Supabase free tier pauses a project after ~7 days without activity; the app then fails to sign in or load. Restore it from the Supabase dashboard (data is kept), and use the app at least weekly.
+  - Deep links: refreshing a non-root path serves the app (rewrite in `vercel.json`), checked with a 200 on `/some/deep/path`.
