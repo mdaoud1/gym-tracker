@@ -87,3 +87,5 @@ export type {
 export { buildUserDataExport, exportFileName } from './userDataExport.ts'
 export type { NewPasswordFailure } from './newPassword.ts'
 export { MIN_PASSWORD_LENGTH, validateNewPassword } from './newPassword.ts'
+export type { AuthLink, AuthLinkKind } from './authLink.ts'
+export { parseAuthLink } from './authLink.ts'

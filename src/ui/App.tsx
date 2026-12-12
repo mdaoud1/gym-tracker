@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { authRepository, type AuthSession } from '../data/index.ts'
+import { parseAuthLink, type AuthLink } from '../domain/index.ts'
 import { AppShell } from './AppShell.tsx'
+import { EmailLinkScreen } from './EmailLinkScreen.tsx'
 import { Loading } from './Loading.tsx'
 import { OfflineScreen } from './OfflineScreen.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
 
 type SessionState =
+  // Opened from an invite or reset email: the link decides who is signed in, so it is handled first.
+  | { status: 'link'; link: AuthLink }
   | { status: 'loading' }
   // The session can't be known yet (offline with an expired session). Not signed out.
   | { status: 'offline' }
   | { status: 'ready'; session: AuthSession | null }
 
 export function App() {
-  const [state, setState] = useState<SessionState>({ status: 'loading' })
+  // Read once at launch (pure, so safe if React calls it twice); the URL is cleaned in the effect below.
+  const [state, setState] = useState<SessionState>(() => {
+    const link = parseAuthLink(window.location.search)
+    return link ? { status: 'link', link } : { status: 'loading' }
+  })
+  const startedWithLink = useRef(state.status === 'link')
   const mounted = useRef(true)
 
   const loadSession = useCallback(() => {
@@ -29,10 +38,17 @@ export function App() {
 
   useEffect(() => {
     mounted.current = true
-    loadSession()
+    if (startedWithLink.current) {
+      // Drop the one-time token from the address bar so a refresh never reuses it, verified or not.
+      const { pathname, hash } = window.location
+      window.history.replaceState(window.history.state, '', pathname + hash)
+    } else {
+      loadSession()
+    }
     // Also fires when an expired session is refreshed once back online, which ends the offline state.
+    // While a link is open its screen stays up (verifying signs in before the password is set).
     const unsubscribe = authRepository.onSessionChange((session) => {
-      setState({ status: 'ready', session })
+      setState((current) => (current.status === 'link' ? current : { status: 'ready', session }))
     })
     return () => {
       mounted.current = false
@@ -40,6 +56,9 @@ export function App() {
     }
   }, [loadSession])
 
+  if (state.status === 'link') {
+    return <EmailLinkScreen link={state.link} auth={authRepository} onFinished={loadSession} />
+  }
   if (state.status === 'loading') {
     return (
       <main className="flex flex-1 items-center justify-center bg-zinc-950">

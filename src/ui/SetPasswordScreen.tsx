@@ -2,23 +2,33 @@ import { useState, type FormEvent } from 'react'
 import type { AuthRepository, SetPasswordError } from '../data/index.ts'
 import { MIN_PASSWORD_LENGTH, validateNewPassword, type NewPasswordFailure } from '../domain/index.ts'
 
-/** Why the screen is open. `invite` and `recovery` (opened from an email link) join in ticket 02. */
-export type SetPasswordMode = 'change'
+/** Why the screen is open: an invite or reset email link, or Change password on Account. */
+export type SetPasswordMode = 'invite' | 'recovery' | 'change'
 
-const copy: Record<SetPasswordMode, { title: string; intro: string; back: string }> = {
+const copy: Record<SetPasswordMode, { title: string; intro: string; back?: string; notSignedIn: string }> = {
+  invite: {
+    title: 'Set your password',
+    intro: "Welcome to Gym Tracker. Choose a password to finish setting up your account.",
+    notSignedIn: 'This invite link has run out. Ask the person who invited you to send a new invite.',
+  },
+  recovery: {
+    title: 'Set your password',
+    intro: 'Choose a new password for your account.',
+    notSignedIn: 'This reset link has run out. Ask for a new reset email.',
+  },
   change: {
     title: 'Change password',
     intro: 'You stay signed in on this device.',
     back: '‹ Account',
+    notSignedIn: "You've been signed out. Sign in again, then change your password.",
   },
 }
 
-const errorMessages: Record<NewPasswordFailure | SetPasswordError, string> = {
+const errorMessages: Record<Exclude<NewPasswordFailure | SetPasswordError, 'not-signed-in'>, string> = {
   'too-short': `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
   mismatch: "The two passwords don't match.",
   'weak-password': 'That password is too easy to guess. Try a longer one.',
   'same-password': "That's your current password. Choose a new one.",
-  'not-signed-in': "You've been signed out. Sign in again, then change your password.",
   network: "Couldn't reach the server. Check your connection and try again.",
   unknown: "Couldn't save your password. Please try again.",
 }
@@ -36,7 +46,8 @@ export function SetPasswordScreen({
   mode: SetPasswordMode
   auth: AuthRepository
   onDone: () => void
-  onBack: () => void
+  /** Shows a back button when given (change mode only: a link's screen has nowhere to go back to). */
+  onBack?: () => void
 }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -68,11 +79,13 @@ export function SetPasswordScreen({
 
   return (
     <div className="flex flex-col pb-6">
-      <div className="flex items-center px-2 pt-2">
-        <button type="button" onClick={onBack} className="min-h-11 px-2 font-semibold text-emerald-400">
-          {text.back}
-        </button>
-      </div>
+      {onBack && (
+        <div className="flex items-center px-2 pt-2">
+          <button type="button" onClick={onBack} className="min-h-11 px-2 font-semibold text-emerald-400">
+            {text.back}
+          </button>
+        </div>
+      )}
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 px-4 pt-2">
         <div>
           <h1 className="text-2xl font-bold">{text.title}</h1>
@@ -107,7 +120,7 @@ export function SetPasswordScreen({
         <p className="text-xs text-zinc-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
         {error && (
           <p role="alert" className="text-sm text-red-400">
-            {errorMessages[error]}
+            {error === 'not-signed-in' ? text.notSignedIn : errorMessages[error]}
           </p>
         )}
         <button

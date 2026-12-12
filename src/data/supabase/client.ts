@@ -11,6 +11,7 @@ export function createSupabaseClient(
   const persistSession = options.persistSession ?? true
   return createClient<Database>(url, anonKey, {
     // Default storage is localStorage, so the session survives app restarts.
-    auth: { persistSession, autoRefreshToken: persistSession },
+    // Email links are read by the app (parseAuthLink + verifyEmailLink), never auto-detected from the URL.
+    auth: { persistSession, autoRefreshToken: persistSession, detectSessionInUrl: false },
   })
 }

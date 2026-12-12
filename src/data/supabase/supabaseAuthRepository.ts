@@ -5,7 +5,7 @@ import {
   type AuthError,
   type Session,
 } from '@supabase/supabase-js'
-import type { AuthRepository, AuthSession, SetPasswordError, SignInError } from '../authRepository.ts'
+import type { AuthRepository, AuthSession, SetPasswordError, SignInError, VerifyEmailLinkError } from '../authRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 
 function toSignInError(error: AuthError): SignInError {
@@ -18,6 +18,16 @@ function toSetPasswordError(error: AuthError): SetPasswordError {
   if (isAuthWeakPasswordError(error) || error.code === 'weak_password') return 'weak-password'
   if (error.code === 'same_password') return 'same-password'
   if (isAuthSessionMissingError(error) || error.code === 'session_not_found') return 'not-signed-in'
+  if (isAuthRetryableFetchError(error)) return 'network'
+  return 'unknown'
+}
+
+function toVerifyEmailLinkError(error: AuthError): VerifyEmailLinkError {
+  // The server answers otp_expired for an expired, used or unknown token hash; the others are a
+  // deleted user or a withdrawn invite, which read the same to the person holding the link.
+  if (error.code === 'otp_expired' || error.code === 'invite_not_found' || error.code === 'user_not_found') {
+    return 'expired-or-used'
+  }
   if (isAuthRetryableFetchError(error)) return 'network'
   return 'unknown'
 }
@@ -52,6 +62,15 @@ export function createSupabaseAuthRepository(client: GymSupabaseClient): AuthRep
       if (error && isAuthRetryableFetchError(error)) return { ok: false, error: 'network' }
       // Any other error means the stored session was rejected and removed: signed out.
       return { ok: true, session: data.session ? toAuthSession(data.session) : null }
+    },
+
+    async verifyEmailLink(kind, tokenHash) {
+      // Token-hash verification needs no PKCE verifier, so a link asked for in the installed app still
+      // works when iOS opens it in Safari. Supabase stores the new session, replacing any earlier one.
+      const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: kind })
+      if (error) return { ok: false, error: toVerifyEmailLinkError(error) }
+      if (!data.session) return { ok: false, error: 'unknown' }
+      return { ok: true, session: toAuthSession(data.session) }
     },
 
     async setPassword(newPassword) {

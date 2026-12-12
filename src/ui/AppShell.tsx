@@ -13,6 +13,7 @@ import { deviceClock } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
+import { isStandalone } from './standalone.ts'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
@@ -31,11 +32,8 @@ type Tab = 'today' | 'history' | 'exercises' | 'splits' | 'body'
  * There, size the shell to the screen itself. In a browser tab the viewport is right, so leave it.
  */
 function standaloneHeight(): CSSProperties | undefined {
-  const standalone =
-    (navigator as { standalone?: boolean }).standalone === true ||
-    window.matchMedia('(display-mode: standalone)').matches
   // Absolute (in the page), not fixed: iOS clips fixed elements to the short viewport.
-  return standalone ? { position: 'absolute', height: `${window.screen.height}px`, bottom: 'auto' } : undefined
+  return isStandalone() ? { position: 'absolute', height: `${window.screen.height}px`, bottom: 'auto' } : undefined
 }
 
 

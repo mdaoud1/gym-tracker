@@ -110,3 +110,45 @@ describe('setting a new password', () => {
     expect(sent).toEqual([{ password: 'new-password-1' }])
   })
 })
+
+describe('verifying an email link', () => {
+  function repositoryWhereVerifyOtpFails(error: AuthError) {
+    return repositoryWith({
+      verifyOtp: (async () => ({ data: { user: null, session: null }, error })) as unknown as GymSupabaseClient['auth']['verifyOtp'],
+    })
+  }
+
+  it.each([
+    ['expired-or-used', new AuthApiError('Email link is invalid or has expired', 403, 'otp_expired')],
+    ['expired-or-used', new AuthApiError('Invite not found', 404, 'invite_not_found')],
+    ['expired-or-used', new AuthApiError('User not found', 404, 'user_not_found')],
+    ['network', offline()],
+    ['unknown', new AuthApiError('Something broke', 500, 'unexpected_failure')],
+  ] as const)('reports %s', async (expected, error) => {
+    expect(await repositoryWhereVerifyOtpFails(error).verifyEmailLink('recovery', 'hash')).toEqual({ ok: false, error: expected })
+  })
+
+  it.each(['invite', 'recovery'] as const)('verifies a %s link by its token hash and returns the link user\'s session', async (kind) => {
+    const sent: unknown[] = []
+    const auth = repositoryWith({
+      verifyOtp: (async (params: unknown) => {
+        sent.push(params)
+        return { data: { user: storedSession.user, session: storedSession }, error: null }
+      }) as unknown as GymSupabaseClient['auth']['verifyOtp'],
+    })
+
+    expect(await auth.verifyEmailLink(kind, 'hash-1')).toEqual({
+      ok: true,
+      session: { userId: 'user-1', email: 'lifter@example.com' },
+    })
+    expect(sent).toEqual([{ token_hash: 'hash-1', type: kind }])
+  })
+
+  it('reports unknown when the server verifies the link but returns no session', async () => {
+    const auth = repositoryWith({
+      verifyOtp: (async () => ({ data: { user: storedSession.user, session: null }, error: null })) as unknown as GymSupabaseClient['auth']['verifyOtp'],
+    })
+
+    expect(await auth.verifyEmailLink('invite', 'hash-1')).toEqual({ ok: false, error: 'unknown' })
+  })
+})

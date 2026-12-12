@@ -17,6 +17,8 @@ export type {
   SignOutResult,
   SetPasswordError,
   SetPasswordResult,
+  VerifyEmailLinkError,
+  VerifyEmailLinkResult,
 } from './authRepository.ts'
 export type {
   BodyWeight,
