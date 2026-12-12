@@ -17,10 +17,10 @@
 ## From phase 5
 - Body weight delete by another user's id returns ok (RLS makes it look already gone); A's row is untouched. Accepted.
 - Review judgement calls left for later: `measuredOn` as a plain string everywhere; body weight reuses the lifted-weight `MAX_WEIGHT_LB`; `WorkoutRepository` threaded AppShell → ExercisesTab → ExerciseDetailScreen.
-- Chart tap-to-select (recharts) not yet checked on a real iPhone at merge time.
+- ~~Chart tap-to-select (recharts) not yet checked on a real iPhone at merge time.~~ Closed 2026-12-12: passed on iPhone (phase 7).
 
 ## From phase 6
-- Hand checks still open (iPhone standalone): 375 pt on every tab, no input zoom, chart tap-to-select (carried from phase 5), keyboard scroll-into-view, press-dim vs `active:` colours, drag reorder with global `touch-action: manipulation`, export counts match app, download fallback over http.
-- Export share sheet needs HTTPS: check in phase 7 whether a slow export still opens the share sheet on iPhone or falls back to download (non-Abort share errors download).
+- Closed 2026-12-12 (phase 7, all passed on iPhone): ~~Hand checks still open (iPhone standalone): 375 pt on every tab, no input zoom, chart tap-to-select (carried from phase 5), keyboard scroll-into-view, press-dim vs `active:` colours, drag reorder with global `touch-action: manipulation`, export counts match app, download fallback over http.~~
+- Closed 2026-12-12: share sheet works over HTTPS on iPhone. ~~Export share sheet needs HTTPS: check in phase 7 whether a slow export still opens the share sheet on iPhone or falls back to download (non-Abort share errors download).~~
 - Export row order for exercises/splits/built-ins is name then id (no time column); renames move rows in the file.
 - Review judgement calls left: `pageSize` option on the export repo is test-only; export network detection (`code === ''` / TypeError) differs from the auth repo's helper; AccountScreen's two busy/error handlers left duplicated.

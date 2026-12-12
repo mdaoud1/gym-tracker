@@ -8,15 +8,20 @@
 
 Any bug found gets its own small ticket in this folder; this ticket records results.
 
-- [ ] Safari → Share → Add to Home Screen: "Gym" icon looks right; opens full screen, no Safari bars, dark launch (no white flash).
-- [ ] Sign in inside the installed app (separate from Safari: expected); still signed in after killing the app and after a phone restart.
-- [ ] Export my data opens the iOS share sheet (Save to Files / AirDrop); note whether a slow export still opens it or falls back to download.
-- [ ] Chart tap-to-select works (exercise progress and body weight).
-- [ ] Phase 6 checks: 375 pt layout on every tab, no input zoom, keyboard scroll-into-view, press-dim colours, drag reorder.
-- [ ] Exercise images from Supabase Storage load.
-- [ ] Timer totals correct after backgrounding, locking and killing the app mid-workout.
-- [ ] In-progress workout resumes after swiping the app away.
-- [ ] Bad signal (airplane mode / weak data): sets appear immediately, retry, "not saved" marker if it keeps failing.
+- [x] Safari → Share → Add to Home Screen: "Gym" icon looks right; opens full screen, no Safari bars, dark launch (no white flash).
+- [x] Sign in inside the installed app (separate from Safari: expected); still signed in after killing the app and after a phone restart.
+- [x] Export my data opens the iOS share sheet (Save to Files / AirDrop); note whether a slow export still opens it or falls back to download.
+- [x] Chart tap-to-select works (exercise progress and body weight).
+- [x] Phase 6 checks: 375 pt layout on every tab, no input zoom, keyboard scroll-into-view, press-dim colours, drag reorder.
+- [x] Exercise images from Supabase Storage load.
+- [x] Timer totals correct after backgrounding, locking and killing the app mid-workout.
+- [x] In-progress workout resumes after swiping the app away.
+- [x] Bad signal (airplane mode / weak data): sets appear immediately, retry, "not saved" marker if it keeps failing.
 - [ ] A trivial visible change pushed to `main` reaches the installed app on a later launch without reinstalling; an in-progress workout survives it.
 - [ ] Optional: invite one friend from the Supabase dashboard; they install and sign in on their own phone and see only their own data.
-- [ ] Results noted under `## Comments` below; carry-forward items from phases 5–6 marked closed in `.scratch/carry-forward.md`.
+- [x] Results noted under `## Comments` below; carry-forward items from phases 5–6 marked closed in `.scratch/carry-forward.md`.
+
+## Comments
+
+- 2026-12-12: Owner ran the iPhone checks on `https://gym-tracker-ruddy-tau.vercel.app` (installed PWA) and reported that all passed: install and launch, sign-in persistence, export share sheet, chart tap-to-select, phase 6 layout and touch checks, exercise images, timer after background/lock/kill, workout resume, bad-signal retry. No bugs found.
+- Still open: the update check (needs a visible change pushed to `main`). Optional friend invite not reported.
