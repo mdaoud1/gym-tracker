@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import type { AuthRepository, SignInError } from '../data/index.ts'
+import { NETWORK_ERROR_MESSAGE } from './authCopy.ts'
 
 const errorMessages: Record<SignInError, string> = {
   'invalid-credentials': 'Wrong email or password.',
-  network: "Couldn't reach the server. Check your connection and try again.",
+  network: NETWORK_ERROR_MESSAGE,
   unknown: 'Sign-in failed. Please try again.',
 }
 

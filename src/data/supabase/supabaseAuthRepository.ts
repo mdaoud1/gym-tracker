@@ -15,18 +15,21 @@ import type {
 } from '../authRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 
+/** The ending every error mapper shares: no connection, or something the app has no message for. */
+function networkOrUnknown(error: AuthError): 'network' | 'unknown' {
+  return isAuthRetryableFetchError(error) ? 'network' : 'unknown'
+}
+
 function toSignInError(error: AuthError): SignInError {
   if (error.code === 'invalid_credentials') return 'invalid-credentials'
-  if (isAuthRetryableFetchError(error)) return 'network'
-  return 'unknown'
+  return networkOrUnknown(error)
 }
 
 function toSetPasswordError(error: AuthError): SetPasswordError {
   if (isAuthWeakPasswordError(error) || error.code === 'weak_password') return 'weak-password'
   if (error.code === 'same_password') return 'same-password'
   if (isAuthSessionMissingError(error) || error.code === 'session_not_found') return 'not-signed-in'
-  if (isAuthRetryableFetchError(error)) return 'network'
-  return 'unknown'
+  return networkOrUnknown(error)
 }
 
 function toVerifyEmailLinkError(error: AuthError): VerifyEmailLinkError {
@@ -35,8 +38,7 @@ function toVerifyEmailLinkError(error: AuthError): VerifyEmailLinkError {
   if (error.code === 'otp_expired' || error.code === 'invite_not_found' || error.code === 'user_not_found') {
     return 'expired-or-used'
   }
-  if (isAuthRetryableFetchError(error)) return 'network'
-  return 'unknown'
+  return networkOrUnknown(error)
 }
 
 function toSendPasswordResetError(error: AuthError): SendPasswordResetError {
@@ -45,8 +47,7 @@ function toSendPasswordResetError(error: AuthError): SendPasswordResetError {
   if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit' || error.status === 429) {
     return 'rate-limited'
   }
-  if (isAuthRetryableFetchError(error)) return 'network'
-  return 'unknown'
+  return networkOrUnknown(error)
 }
 
 function toAuthSession(session: Session): AuthSession {
@@ -78,7 +79,7 @@ export function createSupabaseAuthRepository(
       // mean this device is signed out. It only failed if a session is still stored.
       const { data, error: lookupError } = await client.auth.getSession()
       if (!data.session && !lookupError) return { ok: true }
-      return { ok: false, error: isAuthRetryableFetchError(error) ? 'network' : 'unknown' }
+      return { ok: false, error: networkOrUnknown(error) }
     },
 
     async getSession() {
@@ -89,7 +90,7 @@ export function createSupabaseAuthRepository(
       return { ok: true, session: data.session ? toAuthSession(data.session) : null }
     },
 
-    async verifyEmailLink(kind, tokenHash) {
+    async verifyEmailLink({ kind, tokenHash }) {
       // Token-hash verification needs no PKCE verifier, so a link asked for in the installed app still
       // works when iOS opens it in Safari. Supabase stores the new session, replacing any earlier one.
       const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: kind })

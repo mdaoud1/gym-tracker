@@ -1,4 +1,4 @@
-import type { AuthLinkKind } from '../domain/index.ts'
+import type { AuthLink } from '../domain/index.ts'
 
 /** The signed-in user, as the rest of the app sees it. */
 export type AuthSession = {
@@ -48,7 +48,7 @@ export type AuthRepository = {
    * Uses an invite or reset link's one-time token. On success the link's user is signed in on this
    * device, replacing anyone who was signed in before.
    */
-  verifyEmailLink(kind: AuthLinkKind, tokenHash: string): Promise<VerifyEmailLinkResult>
+  verifyEmailLink(link: AuthLink): Promise<VerifyEmailLinkResult>
   /**
    * Emails a reset link to `email`. Also `ok` when no account has that email, so the answer never
    * reveals who has an account.

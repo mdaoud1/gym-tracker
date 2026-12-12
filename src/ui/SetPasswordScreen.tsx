@@ -1,20 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import type { AuthRepository, SetPasswordError } from '../data/index.ts'
-import { MIN_PASSWORD_LENGTH, validateNewPassword, type NewPasswordFailure } from '../domain/index.ts'
+import { MIN_PASSWORD_LENGTH, validateNewPassword, type AuthLinkKind, type NewPasswordFailure } from '../domain/index.ts'
+import { expiredLinkMessages, NETWORK_ERROR_MESSAGE } from './authCopy.ts'
 
 /** Why the screen is open: an invite or reset email link, or Change password on Account. */
-export type SetPasswordMode = 'invite' | 'recovery' | 'change'
+export type SetPasswordMode = AuthLinkKind | 'change'
 
 const copy: Record<SetPasswordMode, { title: string; intro: string; back?: string; notSignedIn: string }> = {
   invite: {
     title: 'Set your password',
     intro: "Welcome to Gym Tracker. Choose a password to finish setting up your account.",
-    notSignedIn: 'This invite link has run out. Ask the person who invited you to send a new invite.',
+    notSignedIn: expiredLinkMessages.invite,
   },
   recovery: {
     title: 'Set your password',
     intro: 'Choose a new password for your account.',
-    notSignedIn: 'This reset link has run out. Ask for a new reset email.',
+    notSignedIn: expiredLinkMessages.recovery,
   },
   change: {
     title: 'Change password',
@@ -29,7 +30,7 @@ const errorMessages: Record<Exclude<NewPasswordFailure | SetPasswordError, 'not-
   mismatch: "The two passwords don't match.",
   'weak-password': 'That password is too easy to guess. Try a longer one.',
   'same-password': "That's your current password. Choose a new one.",
-  network: "Couldn't reach the server. Check your connection and try again.",
+  network: NETWORK_ERROR_MESSAGE,
   unknown: "Couldn't save your password. Please try again.",
 }
 

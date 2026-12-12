@@ -76,7 +76,8 @@ if (typeof url !== 'string' || !url || typeof anonKey !== 'string' || !anonKey) 
 
 const client = createSupabaseClient(url, anonKey)
 
-// Reset links open whichever deployment asked for them (the email template may still use the Site URL).
+// Unused while the dashboard's Reset Password template links to {{ .SiteURL }} (supabase/templates/recovery.html).
+// Only Supabase's default template uses redirectTo, so a reset dashboard template still opens this deployment.
 export const authRepository = createSupabaseAuthRepository(client, { passwordResetRedirectTo: window.location.origin })
 export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
 export const exerciseRepository = createSupabaseExerciseRepository(client)

@@ -88,7 +88,7 @@ describe('email links against the hosted project', () => {
   it('reports expired-or-used for a token hash the server never issued', async () => {
     const auth = createSupabaseAuthRepository(newTestClient())
 
-    expect(await auth.verifyEmailLink('recovery', `garbage-${crypto.randomUUID()}`)).toEqual({ ok: false, error: 'expired-or-used' })
-    expect(await auth.verifyEmailLink('invite', `garbage-${crypto.randomUUID()}`)).toEqual({ ok: false, error: 'expired-or-used' })
+    expect(await auth.verifyEmailLink({ kind: 'recovery', tokenHash: `garbage-${crypto.randomUUID()}` })).toEqual({ ok: false, error: 'expired-or-used' })
+    expect(await auth.verifyEmailLink({ kind: 'invite', tokenHash: `garbage-${crypto.randomUUID()}` })).toEqual({ ok: false, error: 'expired-or-used' })
   })
 })

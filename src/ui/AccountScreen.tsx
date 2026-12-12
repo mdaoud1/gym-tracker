@@ -4,9 +4,10 @@ import { buildUserDataExport, exportFileName } from '../domain/index.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { saveFile } from './saveFile.ts'
 import { SetPasswordScreen } from './SetPasswordScreen.tsx'
+import { NETWORK_ERROR_MESSAGE } from './authCopy.ts'
 
 const errorMessages: Record<SignOutError, string> = {
-  network: "Couldn't reach the server. Check your connection and try again.",
+  network: NETWORK_ERROR_MESSAGE,
   unknown: 'Sign-out failed. Please try again.',
 }
 

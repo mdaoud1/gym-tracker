@@ -11,6 +11,9 @@ import { SignInScreen } from './SignInScreen.tsx'
 type SessionState =
   // Opened from an invite or reset email: the link decides who is signed in, so it is handled first.
   | { status: 'link'; link: AuthLink }
+  // Asking for a new reset email after an expired or used reset link. Shown whatever session Safari has
+  // stored, which may be someone else's; Back then goes on to that session as usual.
+  | { status: 'link-forgot-password' }
   | { status: 'loading' }
   // The session can't be known yet (offline with an expired session). Not signed out.
   | { status: 'offline' }
@@ -51,9 +54,11 @@ export function App() {
       loadSession()
     }
     // Also fires when an expired session is refreshed once back online, which ends the offline state.
-    // While a link is open its screen stays up (verifying signs in before the password is set).
+    // While a link is open its screens stay up (verifying signs in before the password is set).
     const unsubscribe = authRepository.onSessionChange((session) => {
-      setState((current) => (current.status === 'link' ? current : { status: 'ready', session }))
+      setState((current) =>
+        current.status === 'link' || current.status === 'link-forgot-password' ? current : { status: 'ready', session },
+      )
     })
     return () => {
       mounted.current = false
@@ -73,8 +78,17 @@ export function App() {
         link={state.link}
         auth={authRepository}
         onFinished={loadSession}
-        onForgotPassword={() => {
-          setSignedOut({ screen: 'forgot-password', email: '' })
+        onForgotPassword={() => setState({ status: 'link-forgot-password' })}
+      />
+    )
+  }
+  if (state.status === 'link-forgot-password') {
+    return (
+      <ForgotPasswordScreen
+        auth={authRepository}
+        initialEmail=""
+        onBack={(email) => {
+          setSignedOut({ screen: 'sign-in', email })
           loadSession()
         }}
       />

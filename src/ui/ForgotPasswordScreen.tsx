@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import type { AuthRepository, SendPasswordResetError } from '../data/index.ts'
+import { NETWORK_ERROR_MESSAGE } from './authCopy.ts'
 
 const errorMessages: Record<SendPasswordResetError, string> = {
   'rate-limited': 'A reset email was asked for a moment ago. Wait a minute, then try again.',
-  network: "Couldn't reach the server. Check your connection and try again.",
+  network: NETWORK_ERROR_MESSAGE,
   unknown: "Couldn't send the reset email. Please try again.",
 }
 

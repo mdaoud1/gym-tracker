@@ -125,7 +125,7 @@ describe('verifying an email link', () => {
     ['network', offline()],
     ['unknown', new AuthApiError('Something broke', 500, 'unexpected_failure')],
   ] as const)('reports %s', async (expected, error) => {
-    expect(await repositoryWhereVerifyOtpFails(error).verifyEmailLink('recovery', 'hash')).toEqual({ ok: false, error: expected })
+    expect(await repositoryWhereVerifyOtpFails(error).verifyEmailLink({ kind: 'recovery', tokenHash: 'hash' })).toEqual({ ok: false, error: expected })
   })
 
   it.each(['invite', 'recovery'] as const)('verifies a %s link by its token hash and returns the link user\'s session', async (kind) => {
@@ -137,7 +137,7 @@ describe('verifying an email link', () => {
       }) as unknown as GymSupabaseClient['auth']['verifyOtp'],
     })
 
-    expect(await auth.verifyEmailLink(kind, 'hash-1')).toEqual({
+    expect(await auth.verifyEmailLink({ kind, tokenHash: 'hash-1' })).toEqual({
       ok: true,
       session: { userId: 'user-1', email: 'lifter@example.com' },
     })
@@ -149,11 +149,17 @@ describe('verifying an email link', () => {
       verifyOtp: (async () => ({ data: { user: storedSession.user, session: null }, error: null })) as unknown as GymSupabaseClient['auth']['verifyOtp'],
     })
 
-    expect(await auth.verifyEmailLink('invite', 'hash-1')).toEqual({ ok: false, error: 'unknown' })
+    expect(await auth.verifyEmailLink({ kind: 'invite', tokenHash: 'hash-1' })).toEqual({ ok: false, error: 'unknown' })
   })
 })
 
 describe('asking for a password reset email', () => {
+  function repositoryWhereResetFails(error: AuthError) {
+    return repositoryWith({
+      resetPasswordForEmail: (async () => ({ data: null, error })) as unknown as GymSupabaseClient['auth']['resetPasswordForEmail'],
+    })
+  }
+
   it('asks for the email with the reset link pointing back at the app, and reports ok', async () => {
     const sent: unknown[] = []
     const auth = createSupabaseAuthRepository(
@@ -171,11 +177,6 @@ describe('asking for a password reset email', () => {
     expect(await auth.sendPasswordReset('lifter@example.com')).toEqual({ ok: true })
     expect(sent).toEqual([['lifter@example.com', { redirectTo: 'https://gym.example.com' }]])
   })
-  function repositoryWhereResetFails(error: AuthError) {
-    return repositoryWith({
-      resetPasswordForEmail: (async () => ({ data: null, error })) as unknown as GymSupabaseClient['auth']['resetPasswordForEmail'],
-    })
-  }
 
   it.each([
     ['rate-limited', new AuthApiError('For security purposes, you can only request this after 42 seconds.', 429, 'over_email_send_rate_limit')],

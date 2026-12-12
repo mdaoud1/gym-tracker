@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthRepository, VerifyEmailLinkResult } from '../data/index.ts'
-import type { AuthLink } from '../domain/index.ts'
+import type { AuthLink, AuthLinkKind } from '../domain/index.ts'
+import { expiredLinkMessages } from './authCopy.ts'
 import { Loading } from './Loading.tsx'
 import { SetPasswordScreen } from './SetPasswordScreen.tsx'
 import { isStandalone } from './standalone.ts'
 
 type Phase = 'verifying' | 'form' | 'expired-or-used' | 'network' | 'unknown' | 'done'
 
-const expiredMessages: Record<AuthLink['kind'], string> = {
-  invite: 'This invite link has expired or was already used. Ask the person who invited you to send a new invite.',
-  recovery: 'This reset link has expired or was already used. Ask for a new reset email.',
-}
-
-const doneHints: Record<AuthLink['kind'], string> = {
-  invite:
-    "You're signed in here in Safari. To use Gym Tracker like an app, tap Share, then Add to Home Screen. Open it from your home screen and sign in with your new password.",
-  recovery:
-    'If you use Gym Tracker from your home screen, open it there and sign in with your new password.',
+const copy: Record<AuthLinkKind, { expired: string; doneHint: string }> = {
+  invite: {
+    expired: expiredLinkMessages.invite,
+    doneHint:
+      "You're signed in here in Safari. To use Gym Tracker like an app, tap Share, then Add to Home Screen. Open it from your home screen and sign in with your new password.",
+  },
+  recovery: {
+    expired: expiredLinkMessages.recovery,
+    doneHint: 'If you use Gym Tracker from your home screen, open it there and sign in with your new password.',
+  },
 }
 
 const buttonClass = 'min-h-11 rounded-lg px-6 font-semibold'
@@ -24,7 +25,7 @@ const buttonClass = 'min-h-11 rounded-lg px-6 font-semibold'
 /**
  * An invite or reset link opened the app: checks the link, then asks for a password.
  * `onFinished` leaves the link flow; the app then reads whichever session is stored.
- * `onForgotPassword` leaves it too, but lands on Forgot password when signed out (expired reset link).
+ * `onForgotPassword` leaves it for Forgot password (expired or used reset link), whoever is signed in.
  */
 export function EmailLinkScreen({
   link,
@@ -43,7 +44,7 @@ export function EmailLinkScreen({
 
   const verify = useCallback(() => {
     setPhase('verifying')
-    attempt.current ??= auth.verifyEmailLink(link.kind, link.tokenHash).catch(
+    attempt.current ??= auth.verifyEmailLink(link).catch(
       (): VerifyEmailLinkResult => ({ ok: false, error: 'unknown' }),
     )
     const current = attempt.current
@@ -81,7 +82,7 @@ export function EmailLinkScreen({
       {phase === 'expired-or-used' && (
         <>
           <p role="alert" className="max-w-sm text-sm text-zinc-400">
-            {expiredMessages[link.kind]}
+            {copy[link.kind].expired}
           </p>
           {link.kind === 'recovery' ? (
             <button type="button" onClick={onForgotPassword} className={`${buttonClass} bg-emerald-500 text-zinc-950`}>
@@ -117,7 +118,7 @@ export function EmailLinkScreen({
       {phase === 'done' && (
         <>
           <p className="text-lg font-semibold">Password saved.</p>
-          <p className="max-w-sm text-sm text-zinc-400">{doneHints[link.kind]}</p>
+          <p className="max-w-sm text-sm text-zinc-400">{copy[link.kind].doneHint}</p>
           <button type="button" onClick={onFinished} className={`${buttonClass} bg-emerald-500 text-zinc-950`}>
             Continue
           </button>
