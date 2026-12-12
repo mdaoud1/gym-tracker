@@ -3,6 +3,7 @@ import type { AuthRepository, AuthSession, ExportFetchError, ExportRepository, S
 import { buildUserDataExport, exportFileName } from '../domain/index.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { saveFile } from './saveFile.ts'
+import { SetPasswordScreen } from './SetPasswordScreen.tsx'
 
 const errorMessages: Record<SignOutError, string> = {
   network: "Couldn't reach the server. Check your connection and try again.",
@@ -14,7 +15,10 @@ const exportErrorMessages: Record<ExportFetchError, string> = {
   unknown: "Couldn't export your data. Please try again.",
 }
 
-/** The Account screen, opened from the Today header: the signed-in email, Export my data and Sign out. */
+/**
+ * The Account screen, opened from the Today header: the signed-in email, Export my data, Change password
+ * and Sign out.
+ */
 export function AccountScreen({
   session,
   auth,
@@ -30,6 +34,8 @@ export function AccountScreen({
   const [error, setError] = useState<SignOutError | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<ExportFetchError | null>(null)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordChanged, setPasswordChanged] = useState(false)
 
   async function handleExport() {
     setExporting(true)
@@ -64,6 +70,20 @@ export function AccountScreen({
     }
   }
 
+  if (changingPassword) {
+    return (
+      <SetPasswordScreen
+        mode="change"
+        auth={auth}
+        onBack={() => setChangingPassword(false)}
+        onDone={() => {
+          setChangingPassword(false)
+          setPasswordChanged(true)
+        }}
+      />
+    )
+  }
+
   return (
     <div className="flex flex-col pb-6">
       <div className="flex items-center px-2 pt-2">
@@ -93,6 +113,21 @@ export function AccountScreen({
           </button>
         </div>
         <div className="flex flex-col gap-2">
+          {passwordChanged && (
+            <p role="status" className="text-sm text-emerald-400">
+              Password changed.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setPasswordChanged(false)
+              setChangingPassword(true)
+            }}
+            className="min-h-11 rounded-lg bg-zinc-800 px-4 text-sm font-semibold text-zinc-100"
+          >
+            Change password
+          </button>
           {error && (
             <p role="alert" className="text-sm text-red-400">
               {errorMessages[error]}

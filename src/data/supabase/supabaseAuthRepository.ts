@@ -1,9 +1,23 @@
-import { isAuthRetryableFetchError, type AuthError, type Session } from '@supabase/supabase-js'
-import type { AuthRepository, AuthSession, SignInError } from '../authRepository.ts'
+import {
+  isAuthRetryableFetchError,
+  isAuthSessionMissingError,
+  isAuthWeakPasswordError,
+  type AuthError,
+  type Session,
+} from '@supabase/supabase-js'
+import type { AuthRepository, AuthSession, SetPasswordError, SignInError } from '../authRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 
 function toSignInError(error: AuthError): SignInError {
   if (error.code === 'invalid_credentials') return 'invalid-credentials'
+  if (isAuthRetryableFetchError(error)) return 'network'
+  return 'unknown'
+}
+
+function toSetPasswordError(error: AuthError): SetPasswordError {
+  if (isAuthWeakPasswordError(error) || error.code === 'weak_password') return 'weak-password'
+  if (error.code === 'same_password') return 'same-password'
+  if (isAuthSessionMissingError(error) || error.code === 'session_not_found') return 'not-signed-in'
   if (isAuthRetryableFetchError(error)) return 'network'
   return 'unknown'
 }
@@ -38,6 +52,11 @@ export function createSupabaseAuthRepository(client: GymSupabaseClient): AuthRep
       if (error && isAuthRetryableFetchError(error)) return { ok: false, error: 'network' }
       // Any other error means the stored session was rejected and removed: signed out.
       return { ok: true, session: data.session ? toAuthSession(data.session) : null }
+    },
+
+    async setPassword(newPassword) {
+      const { error } = await client.auth.updateUser({ password: newPassword })
+      return error ? { ok: false, error: toSetPasswordError(error) } : { ok: true }
     },
 
     onSessionChange(listener) {

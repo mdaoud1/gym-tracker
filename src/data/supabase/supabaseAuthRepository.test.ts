@@ -1,6 +1,14 @@
 // Failure paths the hosted project can't produce on demand (offline, server down), driven through a
 // fake Supabase auth client. The happy paths are covered against the real project in auth.contract.test.ts.
-import { AuthApiError, AuthRetryableFetchError, type AuthChangeEvent, type Session } from '@supabase/supabase-js'
+import {
+  AuthApiError,
+  AuthRetryableFetchError,
+  AuthSessionMissingError,
+  AuthWeakPasswordError,
+  type AuthChangeEvent,
+  type AuthError,
+  type Session,
+} from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import type { GymSupabaseClient } from './client.ts'
 import { createSupabaseAuthRepository } from './supabaseAuthRepository.ts'
@@ -68,5 +76,37 @@ describe('signing out', () => {
     })
 
     expect(await auth.signOut()).toEqual({ ok: true })
+  })
+})
+
+describe('setting a new password', () => {
+  function repositoryWhereUpdateUserFails(error: AuthError) {
+    return repositoryWith({
+      updateUser: (async () => ({ data: { user: null }, error })) as unknown as GymSupabaseClient['auth']['updateUser'],
+    })
+  }
+
+  it.each([
+    ['weak-password', new AuthWeakPasswordError('Password is known to be weak', 422, ['pwned'])],
+    ['same-password', new AuthApiError('New password should be different from the old password.', 422, 'same_password')],
+    ['not-signed-in', new AuthSessionMissingError()],
+    ['not-signed-in', new AuthApiError('Session from session_id claim in JWT does not exist', 403, 'session_not_found')],
+    ['network', offline()],
+    ['unknown', new AuthApiError('Something broke', 500, 'unexpected_failure')],
+  ] as const)('reports %s', async (expected, error) => {
+    expect(await repositoryWhereUpdateUserFails(error).setPassword('new-password-1')).toEqual({ ok: false, error: expected })
+  })
+
+  it('sends the new password for the current user', async () => {
+    const sent: unknown[] = []
+    const auth = repositoryWith({
+      updateUser: (async (attributes: unknown) => {
+        sent.push(attributes)
+        return { data: { user: storedSession.user }, error: null }
+      }) as unknown as GymSupabaseClient['auth']['updateUser'],
+    })
+
+    expect(await auth.setPassword('new-password-1')).toEqual({ ok: true })
+    expect(sent).toEqual([{ password: 'new-password-1' }])
   })
 })

@@ -22,11 +22,18 @@ export type SignOutResult = { ok: true } | { ok: false; error: SignOutError }
  */
 export type SessionLookupResult = { ok: true; session: AuthSession | null } | { ok: false; error: 'network' }
 
+/** Why a new password wasn't saved. */
+export type SetPasswordError = 'weak-password' | 'same-password' | 'not-signed-in' | 'network' | 'unknown'
+
+export type SetPasswordResult = { ok: true } | { ok: false; error: SetPasswordError }
+
 export type AuthRepository = {
   signIn(email: string, password: string): Promise<SignInResult>
   /** Signs this device out. */
   signOut(): Promise<SignOutResult>
   getSession(): Promise<SessionLookupResult>
+  /** Replaces the signed-in user's password. This device and the user's other devices stay signed in. */
+  setPassword(newPassword: string): Promise<SetPasswordResult>
   /**
    * Calls `listener` on every later sign-in/sign-out (not for the session at launch; use `getSession`).
    * Returns an unsubscribe function.

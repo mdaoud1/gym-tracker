@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSupabaseAuthRepository } from './supabaseAuthRepository.ts'
-import { newTestClient, testCredentials } from './contractTestClients.ts'
+import { newTestClient, signInAs, testCredentials } from './contractTestClients.ts'
 
 describe('auth repository against the hosted project', () => {
   it('signs in with valid credentials and returns a session for that email', async () => {
@@ -49,5 +49,37 @@ describe('auth repository against the hosted project', () => {
 
     expect(seen.filter((e) => e !== null)).toEqual([email.toLowerCase()])
     expect(seen.at(-1)).toBeNull()
+  })
+})
+
+describe('changing the password against the hosted project', () => {
+  it('reports same-password when the new password is the current one', async () => {
+    const { auth } = await signInAs('A')
+    const { password } = testCredentials('A')
+
+    expect(await auth.setPassword(password)).toEqual({ ok: false, error: 'same-password' })
+    await auth.signOut()
+  })
+
+  it('sets a new password that signs in, then restores the original', async () => {
+    const { auth } = await signInAs('A')
+    const { email, password } = testCredentials('A')
+    const temporary = `temp-${crypto.randomUUID()}`
+    try {
+      expect(await auth.setPassword(temporary)).toEqual({ ok: true })
+      // Still signed in on this device after the change.
+      expect(await auth.getSession()).toMatchObject({ ok: true, session: { email: email.toLowerCase() } })
+
+      const other = createSupabaseAuthRepository(newTestClient())
+      expect((await other.signIn(email, temporary)).ok).toBe(true)
+      await other.signOut()
+    } finally {
+      const restored = await auth.setPassword(password)
+      // same-password means the change never happened, so there is nothing to restore.
+      if (!restored.ok && restored.error !== 'same-password') {
+        throw new Error(`Could not restore test user A's password: ${restored.error}`)
+      }
+      await auth.signOut()
+    }
   })
 })
