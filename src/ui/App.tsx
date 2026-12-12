@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { authRepository, type AuthSession } from '../data/index.ts'
+import { authRepository, DEMO_EMAIL, DEMO_PASSWORD, isDemoLink, type AuthSession } from '../data/index.ts'
 import { parseAuthLink, type AuthLink } from '../domain/index.ts'
 import { AppShell } from './AppShell.tsx'
 import { EmailLinkScreen } from './EmailLinkScreen.tsx'
@@ -30,6 +30,8 @@ export function App() {
   })
   const [signedOut, setSignedOut] = useState<SignedOutScreen>({ screen: 'sign-in', email: '' })
   const startedWithLink = useRef(state.status === 'link')
+  // Opened at /demo: sign in to the demo account once, unless this device is already signed in.
+  const [demoPending, setDemoPending] = useState(() => state.status !== 'link' && isDemoLink(window.location.pathname))
   const mounted = useRef(true)
 
   const loadSession = useCallback(() => {
@@ -46,6 +48,7 @@ export function App() {
 
   useEffect(() => {
     mounted.current = true
+    if (isDemoLink(window.location.pathname)) window.history.replaceState(window.history.state, '', '/')
     if (startedWithLink.current) {
       // Drop the one-time token from the address bar so a refresh never reuses it, verified or not.
       const { pathname, hash } = window.location
@@ -67,6 +70,28 @@ export function App() {
   }, [loadSession])
 
   const signedIn = state.status === 'ready' && state.session !== null
+  const signedOutReady = state.status === 'ready' && state.session === null
+  useEffect(() => {
+    if (!demoPending || state.status === 'loading') return
+    if (!signedOutReady) {
+      // Already signed in (keep that session) or offline: no demo sign-in.
+      setDemoPending(false)
+      return
+    }
+    let cancelled = false
+    // On success the session listener shows the app; on failure the sign-in screen shows, prefilled.
+    authRepository
+      .signIn(DEMO_EMAIL, DEMO_PASSWORD)
+      .catch(() => undefined)
+      .then((result) => {
+        if (cancelled) return
+        if (!result?.ok) setSignedOut({ screen: 'sign-in', email: DEMO_EMAIL })
+        setDemoPending(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demoPending, signedOutReady, state.status])
   useEffect(() => {
     // A later sign-out starts on a blank sign-in screen, whatever was shown before signing in.
     if (signedIn) setSignedOut((current) => (current.screen === 'sign-in' && current.email === '' ? current : { screen: 'sign-in', email: '' }))
@@ -94,10 +119,10 @@ export function App() {
       />
     )
   }
-  if (state.status === 'loading') {
+  if (state.status === 'loading' || (demoPending && signedOutReady)) {
     return (
       <main className="flex flex-1 items-center justify-center bg-zinc-950">
-        <Loading what="your account" />
+        <Loading what={demoPending ? 'the demo' : 'your account'} />
       </main>
     )
   }

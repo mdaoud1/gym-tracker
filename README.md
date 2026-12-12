@@ -2,7 +2,7 @@
 
 [![Test](https://github.com/mdaoud1/gym-tracker/actions/workflows/test.yml/badge.svg)](https://github.com/mdaoud1/gym-tracker/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Live](https://img.shields.io/badge/Live-Vercel-000?logo=vercel)](https://gym-tracker-ruddy-tau.vercel.app)
+[![Live demo](https://img.shields.io/badge/Live%20demo-Vercel-000?logo=vercel)](https://gym-tracker-ruddy-tau.vercel.app/demo)
 
 A phone-first workout logger, installable to the iPhone home screen as a PWA. It replaces the Notes app and spreadsheets I used to log lifts. The one requirement that drives everything: **logging a set takes 1–2 taps**.
 
@@ -10,11 +10,7 @@ React + TypeScript + Supabase (Postgres, Auth, Row Level Security). Built solo i
 
 ## Try it
 
-Open **[gym-tracker-ruddy-tau.vercel.app](https://gym-tracker-ruddy-tau.vercel.app)** on your phone and sign in with the demo account:
-
-| Email | Password |
-|---|---|
-| `demo@example.com` | `gym-demo-2026` |
+Open **[gym-tracker-ruddy-tau.vercel.app/demo](https://gym-tracker-ruddy-tau.vercel.app/demo)** on your phone: it signs you straight into a shared demo account. You can also tap **Try the demo** on the sign-in screen, or sign in with `demo@example.com` / `gym-demo-2026`.
 
 It comes with 9 weeks of push/pull/legs history, so PRs, charts and "Last time" all have data. It's a shared account, so please don't change the password; I reset it now and then with [`scripts/seed-demo/seed.ts`](scripts/seed-demo/seed.ts). On iPhone, tap Share → **Add to Home Screen** to run it full screen like a native app. Public sign-up is off.
 

@@ -9,10 +9,9 @@
 // password and replaces all of the demo user's data. It never touches any other user.
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../../src/data/supabase/database.types.ts'
+import { DEMO_EMAIL, DEMO_PASSWORD } from '../../src/data/demoAccount.ts'
 import { builtInExerciseId } from '../seed-exercises/mapping.ts'
 
-export const DEMO_EMAIL = 'demo@example.com'
-export const DEMO_PASSWORD = 'gym-demo-2026'
 
 const WEEKS = 9
 const DAY_MS = 86_400_000

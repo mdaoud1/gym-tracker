@@ -7,6 +7,7 @@ import { createSupabaseExportRepository } from './supabase/supabaseExportReposit
 import { createSupabaseSplitRepository } from './supabase/supabaseSplitRepository.ts'
 import { createSupabaseWorkoutRepository } from './supabase/supabaseWorkoutRepository.ts'
 
+export { DEMO_EMAIL, DEMO_PASSWORD, isDemoLink } from './demoAccount.ts'
 export type {
   AuthRepository,
   AuthSession,
