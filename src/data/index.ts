@@ -10,6 +10,8 @@ import { createSupabaseWorkoutRepository } from './supabase/supabaseWorkoutRepos
 export type {
   AuthRepository,
   AuthSession,
+  SendPasswordResetError,
+  SendPasswordResetResult,
   SessionLookupResult,
   SignInError,
   SignInResult,
@@ -74,7 +76,8 @@ if (typeof url !== 'string' || !url || typeof anonKey !== 'string' || !anonKey) 
 
 const client = createSupabaseClient(url, anonKey)
 
-export const authRepository = createSupabaseAuthRepository(client)
+// Reset links open whichever deployment asked for them (the email template may still use the Site URL).
+export const authRepository = createSupabaseAuthRepository(client, { passwordResetRedirectTo: window.location.origin })
 export const bodyWeightRepository = createSupabaseBodyWeightRepository(client)
 export const exerciseRepository = createSupabaseExerciseRepository(client)
 export const exportRepository = createSupabaseExportRepository(client)

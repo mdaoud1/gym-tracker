@@ -7,8 +7,17 @@ const errorMessages: Record<SignInError, string> = {
   unknown: 'Sign-in failed. Please try again.',
 }
 
-export function SignInScreen({ auth }: { auth: AuthRepository }) {
-  const [email, setEmail] = useState('')
+export function SignInScreen({
+  auth,
+  initialEmail,
+  onForgotPassword,
+}: {
+  auth: AuthRepository
+  initialEmail: string
+  /** Opens Forgot password with the email as typed here. */
+  onForgotPassword: (email: string) => void
+}) {
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<SignInError | null>(null)
@@ -67,6 +76,13 @@ export function SignInScreen({ auth }: { auth: AuthRepository }) {
           className="rounded-lg bg-emerald-500 py-3 font-semibold text-zinc-950 disabled:opacity-60"
         >
           {submitting ? 'Signing in…' : 'Sign in'}
+        </button>
+        <button
+          type="button"
+          onClick={() => onForgotPassword(email.trim())}
+          className="min-h-11 self-center px-2 text-sm font-semibold text-emerald-400"
+        >
+          Forgot password?
         </button>
       </form>
     </main>

@@ -5,7 +5,14 @@ import {
   type AuthError,
   type Session,
 } from '@supabase/supabase-js'
-import type { AuthRepository, AuthSession, SetPasswordError, SignInError, VerifyEmailLinkError } from '../authRepository.ts'
+import type {
+  AuthRepository,
+  AuthSession,
+  SendPasswordResetError,
+  SetPasswordError,
+  SignInError,
+  VerifyEmailLinkError,
+} from '../authRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
 
 function toSignInError(error: AuthError): SignInError {
@@ -32,11 +39,29 @@ function toVerifyEmailLinkError(error: AuthError): VerifyEmailLinkError {
   return 'unknown'
 }
 
+function toSendPasswordResetError(error: AuthError): SendPasswordResetError {
+  // over_email_send_rate_limit: this email asked too recently, or the project's hourly email cap.
+  // over_request_rate_limit: too many auth requests from this IP.
+  if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit' || error.status === 429) {
+    return 'rate-limited'
+  }
+  if (isAuthRetryableFetchError(error)) return 'network'
+  return 'unknown'
+}
+
 function toAuthSession(session: Session): AuthSession {
   return { userId: session.user.id, email: session.user.email ?? '' }
 }
 
-export function createSupabaseAuthRepository(client: GymSupabaseClient): AuthRepository {
+export type SupabaseAuthRepositoryOptions = {
+  /** Where a reset email's link opens the app (the app's origin). Unset: the project's Site URL. */
+  passwordResetRedirectTo?: string
+}
+
+export function createSupabaseAuthRepository(
+  client: GymSupabaseClient,
+  options: SupabaseAuthRepositoryOptions = {},
+): AuthRepository {
   return {
     async signIn(email, password) {
       const { data, error } = await client.auth.signInWithPassword({ email, password })
@@ -71,6 +96,13 @@ export function createSupabaseAuthRepository(client: GymSupabaseClient): AuthRep
       if (error) return { ok: false, error: toVerifyEmailLinkError(error) }
       if (!data.session) return { ok: false, error: 'unknown' }
       return { ok: true, session: toAuthSession(data.session) }
+    },
+
+    async sendPasswordReset(email) {
+      const { passwordResetRedirectTo: redirectTo } = options
+      // The server answers ok for an email with no account too, so who has one is never revealed.
+      const { error } = await client.auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : {})
+      return error ? { ok: false, error: toSendPasswordResetError(error) } : { ok: true }
     },
 
     async setPassword(newPassword) {

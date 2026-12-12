@@ -152,3 +152,38 @@ describe('verifying an email link', () => {
     expect(await auth.verifyEmailLink('invite', 'hash-1')).toEqual({ ok: false, error: 'unknown' })
   })
 })
+
+describe('asking for a password reset email', () => {
+  it('asks for the email with the reset link pointing back at the app, and reports ok', async () => {
+    const sent: unknown[] = []
+    const auth = createSupabaseAuthRepository(
+      {
+        auth: {
+          resetPasswordForEmail: async (email: string, options: unknown) => {
+            sent.push([email, options])
+            return { data: {}, error: null }
+          },
+        },
+      } as unknown as GymSupabaseClient,
+      { passwordResetRedirectTo: 'https://gym.example.com' },
+    )
+
+    expect(await auth.sendPasswordReset('lifter@example.com')).toEqual({ ok: true })
+    expect(sent).toEqual([['lifter@example.com', { redirectTo: 'https://gym.example.com' }]])
+  })
+  function repositoryWhereResetFails(error: AuthError) {
+    return repositoryWith({
+      resetPasswordForEmail: (async () => ({ data: null, error })) as unknown as GymSupabaseClient['auth']['resetPasswordForEmail'],
+    })
+  }
+
+  it.each([
+    ['rate-limited', new AuthApiError('For security purposes, you can only request this after 42 seconds.', 429, 'over_email_send_rate_limit')],
+    ['rate-limited', new AuthApiError('Request rate limit reached', 429, 'over_request_rate_limit')],
+    ['rate-limited', new AuthApiError('Too many requests', 429, undefined)],
+    ['network', offline()],
+    ['unknown', new AuthApiError('Something broke', 500, 'unexpected_failure')],
+  ] as const)('reports %s', async (expected, error) => {
+    expect(await repositoryWhereResetFails(error).sendPasswordReset('lifter@example.com')).toEqual({ ok: false, error: expected })
+  })
+})

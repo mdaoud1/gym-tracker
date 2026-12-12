@@ -3,6 +3,7 @@ import { authRepository, type AuthSession } from '../data/index.ts'
 import { parseAuthLink, type AuthLink } from '../domain/index.ts'
 import { AppShell } from './AppShell.tsx'
 import { EmailLinkScreen } from './EmailLinkScreen.tsx'
+import { ForgotPasswordScreen } from './ForgotPasswordScreen.tsx'
 import { Loading } from './Loading.tsx'
 import { OfflineScreen } from './OfflineScreen.tsx'
 import { SignInScreen } from './SignInScreen.tsx'
@@ -15,12 +16,16 @@ type SessionState =
   | { status: 'offline' }
   | { status: 'ready'; session: AuthSession | null }
 
+/** Which signed-out screen shows, and the email typed so far (carried between them). */
+type SignedOutScreen = { screen: 'sign-in' | 'forgot-password'; email: string }
+
 export function App() {
   // Read once at launch (pure, so safe if React calls it twice); the URL is cleaned in the effect below.
   const [state, setState] = useState<SessionState>(() => {
     const link = parseAuthLink(window.location.search)
     return link ? { status: 'link', link } : { status: 'loading' }
   })
+  const [signedOut, setSignedOut] = useState<SignedOutScreen>({ screen: 'sign-in', email: '' })
   const startedWithLink = useRef(state.status === 'link')
   const mounted = useRef(true)
 
@@ -56,8 +61,24 @@ export function App() {
     }
   }, [loadSession])
 
+  const signedIn = state.status === 'ready' && state.session !== null
+  useEffect(() => {
+    // A later sign-out starts on a blank sign-in screen, whatever was shown before signing in.
+    if (signedIn) setSignedOut((current) => (current.screen === 'sign-in' && current.email === '' ? current : { screen: 'sign-in', email: '' }))
+  }, [signedIn])
+
   if (state.status === 'link') {
-    return <EmailLinkScreen link={state.link} auth={authRepository} onFinished={loadSession} />
+    return (
+      <EmailLinkScreen
+        link={state.link}
+        auth={authRepository}
+        onFinished={loadSession}
+        onForgotPassword={() => {
+          setSignedOut({ screen: 'forgot-password', email: '' })
+          loadSession()
+        }}
+      />
+    )
   }
   if (state.status === 'loading') {
     return (
@@ -67,7 +88,21 @@ export function App() {
     )
   }
   if (state.status === 'offline') return <OfflineScreen onRetry={loadSession} />
-  if (!state.session) return <SignInScreen auth={authRepository} />
+  if (!state.session) {
+    return signedOut.screen === 'forgot-password' ? (
+      <ForgotPasswordScreen
+        auth={authRepository}
+        initialEmail={signedOut.email}
+        onBack={(email) => setSignedOut({ screen: 'sign-in', email })}
+      />
+    ) : (
+      <SignInScreen
+        auth={authRepository}
+        initialEmail={signedOut.email}
+        onForgotPassword={(email) => setSignedOut({ screen: 'forgot-password', email })}
+      />
+    )
+  }
   // Keyed by user so a different sign-in starts with fresh tabs and reloads the library.
   return <AppShell key={state.session.userId} session={state.session} auth={authRepository} />
 }

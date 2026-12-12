@@ -34,6 +34,11 @@ export type VerifyEmailLinkError = 'expired-or-used' | 'network' | 'unknown'
 
 export type VerifyEmailLinkResult = { ok: true; session: AuthSession } | { ok: false; error: VerifyEmailLinkError }
 
+/** Why a reset email wasn't sent. `rate-limited`: asked again too soon; wait before trying again. */
+export type SendPasswordResetError = 'rate-limited' | 'network' | 'unknown'
+
+export type SendPasswordResetResult = { ok: true } | { ok: false; error: SendPasswordResetError }
+
 export type AuthRepository = {
   signIn(email: string, password: string): Promise<SignInResult>
   /** Signs this device out. */
@@ -44,6 +49,11 @@ export type AuthRepository = {
    * device, replacing anyone who was signed in before.
    */
   verifyEmailLink(kind: AuthLinkKind, tokenHash: string): Promise<VerifyEmailLinkResult>
+  /**
+   * Emails a reset link to `email`. Also `ok` when no account has that email, so the answer never
+   * reveals who has an account.
+   */
+  sendPasswordReset(email: string): Promise<SendPasswordResetResult>
   /** Replaces the signed-in user's password. This device and the user's other devices stay signed in. */
   setPassword(newPassword: string): Promise<SetPasswordResult>
   /**

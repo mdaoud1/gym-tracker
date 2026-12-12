@@ -9,7 +9,7 @@ type Phase = 'verifying' | 'form' | 'expired-or-used' | 'network' | 'unknown' | 
 
 const expiredMessages: Record<AuthLink['kind'], string> = {
   invite: 'This invite link has expired or was already used. Ask the person who invited you to send a new invite.',
-  recovery: 'This reset link has expired or was already used. Ask for a new reset email from the sign-in screen.',
+  recovery: 'This reset link has expired or was already used. Ask for a new reset email.',
 }
 
 const doneHints: Record<AuthLink['kind'], string> = {
@@ -24,15 +24,18 @@ const buttonClass = 'min-h-11 rounded-lg px-6 font-semibold'
 /**
  * An invite or reset link opened the app: checks the link, then asks for a password.
  * `onFinished` leaves the link flow; the app then reads whichever session is stored.
+ * `onForgotPassword` leaves it too, but lands on Forgot password when signed out (expired reset link).
  */
 export function EmailLinkScreen({
   link,
   auth,
   onFinished,
+  onForgotPassword,
 }: {
   link: AuthLink
   auth: AuthRepository
   onFinished: () => void
+  onForgotPassword: () => void
 }) {
   const [phase, setPhase] = useState<Phase>('verifying')
   // The token is one-time: verify it once per attempt, even when React runs the effect twice.
@@ -80,9 +83,15 @@ export function EmailLinkScreen({
           <p role="alert" className="max-w-sm text-sm text-zinc-400">
             {expiredMessages[link.kind]}
           </p>
-          <button type="button" onClick={onFinished} className={`${buttonClass} bg-zinc-800`}>
-            Go to sign in
-          </button>
+          {link.kind === 'recovery' ? (
+            <button type="button" onClick={onForgotPassword} className={`${buttonClass} bg-emerald-500 text-zinc-950`}>
+              Send a new reset email
+            </button>
+          ) : (
+            <button type="button" onClick={onFinished} className={`${buttonClass} bg-zinc-800`}>
+              Go to sign in
+            </button>
+          )}
         </>
       )}
       {phase === 'network' && (
