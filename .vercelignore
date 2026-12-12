@@ -1,0 +1,9 @@
+# Never upload local secrets or build/tool folders from a CLI deploy.
+.env
+.env.*
+!.env.example
+node_modules
+dist
+.vercel
+.claude
+supabase/.temp

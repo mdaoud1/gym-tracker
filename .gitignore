@@ -30,3 +30,4 @@ dist-ssr
 
 # Agent worktrees
 .claude/worktrees/
+.vercel
