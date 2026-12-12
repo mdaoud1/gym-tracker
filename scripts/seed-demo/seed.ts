@@ -30,7 +30,7 @@ const DAYS: { name: string; lifts: Lift[] }[] = [
   {
     name: 'Push',
     lifts: [
-      { datasetId: 'Barbell_Bench_Press_-_Medium_Grip', start: 155, end: 185, reps: 5, sets: 3, warmups: [0.3, 0.6], topSingle: true },
+      { datasetId: 'Barbell_Bench_Press_-_Medium_Grip', start: 155, end: 185, reps: 5, sets: 3, warmups: [0.3, 0.6] },
       { datasetId: 'Standing_Military_Press', start: 85, end: 105, reps: 6, sets: 3, warmups: [0.5] },
       { datasetId: 'Incline_Dumbbell_Press', start: 45, end: 60, reps: 10, sets: 3, warmups: [] },
       { datasetId: 'Side_Lateral_Raise', start: 15, end: 20, reps: 12, sets: 3, warmups: [] },
