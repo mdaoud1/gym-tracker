@@ -58,6 +58,13 @@ _Avoid_: Max, best
 **Top set**:
 A workout's heaviest working set for an exercise. Ties go to the set with more reps.
 
+**Import**:
+One upload of a CSV file (or pasted CSV text) that created finished workouts from an old log. An import is undone as a unit: undoing it deletes every workout it created, including later edits to them.
+_Avoid_: Upload, sync, migration
+
+**Imported workout**:
+A finished workout created by an import, one per date in the file. It has no split day and no timer totals, and otherwise counts like any other workout.
+
 ## Timing
 
 **Phase**:

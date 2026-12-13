@@ -13,7 +13,10 @@ import { calendarDayUtc } from './calendarDay.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { LoadError } from './LoadError.tsx'
 import { ImportMatchStep, resolutionFor, type ImportChoices } from './ImportMatchStep.tsx'
+import aiPrompt from './importAssets/ai-prompt.txt?raw'
+import exampleCsv from './importAssets/example-workouts.csv?raw'
 import { Loading } from './Loading.tsx'
+import { saveFile } from './saveFile.ts'
 import { shortDate } from './shortDate.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
@@ -196,7 +199,7 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
           </div>
         )}
 
-        {/* Step: Get your CSV (AI prompt, example file) slots in here. */}
+        <GetYourCsvStep />
 
         <section className="flex flex-col gap-2">
           <h2 className={heading}>Add CSV</h2>
@@ -373,6 +376,87 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
         />
       </div>
     </div>
+  )
+}
+
+/**
+ * Get your CSV: the prompt to give an AI chat with the old log, how to copy from iPhone Notes and get
+ * the result back, and an example file. Copy falls back to selectable text where the clipboard API is
+ * missing (a phone over plain http).
+ */
+function GetYourCsvStep() {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'show'>('idle')
+  const [downloadFailed, setDownloadFailed] = useState(false)
+
+  async function copyPrompt() {
+    try {
+      if (!navigator.clipboard) throw new Error('no clipboard')
+      await navigator.clipboard.writeText(aiPrompt)
+      setCopy('copied')
+    } catch {
+      setCopy('show')
+    }
+  }
+
+  async function downloadExample() {
+    setDownloadFailed(false)
+    try {
+      await saveFile(new File([exampleCsv], 'example-workouts.csv', { type: 'text/csv' }))
+    } catch {
+      setDownloadFailed(true)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className={heading}>Get your CSV</h2>
+      <p className="text-sm text-zinc-400">
+        Give your old log (spreadsheet, notes, PDF or photos) to ChatGPT, Claude or Gemini with this prompt. It turns the
+        log into the CSV this screen reads.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={copyPrompt} className={`${button} bg-emerald-500 text-zinc-950`}>
+          {copy === 'copied' ? 'Prompt copied' : 'Copy AI prompt'}
+        </button>
+        <button type="button" onClick={downloadExample} className={`${button} bg-zinc-800 text-zinc-100`}>
+          Download example CSV
+        </button>
+      </div>
+      {copy === 'copied' && (
+        <p role="status" className="text-sm text-emerald-400">
+          Copied. Paste it into the AI chat, then add your log.
+        </p>
+      )}
+      {copy === 'show' && (
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-amber-400">Copying isn't available here. Select the prompt below and copy it.</p>
+          <textarea
+            readOnly
+            value={aiPrompt}
+            rows={10}
+            aria-label="AI prompt"
+            onFocus={(event) => event.target.select()}
+            className="rounded-lg bg-zinc-900 p-3 font-mono text-sm text-zinc-100"
+          />
+        </div>
+      )}
+      {downloadFailed && (
+        <p role="alert" className="text-sm text-red-400">
+          Couldn't save the example file. Try again.
+        </p>
+      )}
+      <details className="rounded-lg bg-zinc-900 p-3 text-sm text-zinc-300">
+        <summary className="min-h-11 cursor-pointer content-center font-semibold text-zinc-100">How to copy from iPhone Notes</summary>
+        <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
+          <li>Notes has no export: open the note, tap and hold the text, then Select All and Copy.</li>
+          <li>Paste it into the AI chat after the prompt. For several notes, paste them one after another. Unlock locked notes first.</li>
+          <li>
+            Getting the CSV back: if the AI gives a file, tap it, then Share and Save to Files, and use Choose file below. If
+            it shows a code block, copy the block and paste it below.
+          </li>
+        </ul>
+      </details>
+    </section>
   )
 }
 

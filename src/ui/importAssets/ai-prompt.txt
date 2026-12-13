@@ -1,0 +1,37 @@
+Convert my workout history into a CSV file for my gym app. My old log is attached
+or pasted below. It may be a spreadsheet, notes from my phone, or anything else.
+
+Output: CSV with exactly this header line:
+date,exercise,weight,reps,rpe,warmup,notes
+
+Rules:
+1. One row per set, in the order the sets were done. If one cell or line lists
+   several sets ("3x10", reps "12,10,8", weights "135,135,125"), make one row per
+   set. If one weight is given for all sets, repeat it on each row.
+2. date: YYYY-MM-DD. If my log has no real dates (for example it's organised by
+   week and day, or "Monday"), STOP and ask me for the start date and how days map
+   to the calendar before converting. Never invent dates.
+3. exercise: use one spelling per exercise. If I wrote the same exercise in
+   different ways ("Triceps Pushdowns" / "Triceps Push downs"), pick one and use it
+   everywhere. Leave notes in brackets out of the name.
+4. weight: just the number, no units, exactly as I wrote it. Don't convert kg to lb.
+   Dumbbells: weight of one dumbbell. Bodyweight exercises (pull-ups, dips, push-ups):
+   only the extra weight added, 0 if none. If I logged my body weight next to
+   them, put it in notes, not in weight.
+5. reps: whole number. Round half reps down.
+6. rpe: only if I recorded RPE (1-10), otherwise empty. Don't convert RIR.
+7. warmup: "yes" for warm-up sets, otherwise empty.
+8. notes: short comments that belong to that set ("pr", "machine", "ez bar"),
+   otherwise empty. Put quotes around notes that contain a comma.
+9. Leave out sets that weren't done (empty, "x", "skipped", "no time"), timed or
+   distance exercises (carries, planks, cardio) and plans or targets that aren't
+   logged sets.
+10. Don't guess. If a number looks merged (135135125), or there are more reps than
+    weights, or anything else is unclear, make your best reading AND list it below.
+
+Give the CSV as a downloadable .csv file if you can; otherwise in one code block,
+nothing else in it. If it's too long for one reply, split it into parts that each
+start with the header line.
+
+After the CSV, list every value you were unsure about or left out, saying where it
+was in my log and what you did with it, so I can check.
