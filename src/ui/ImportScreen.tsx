@@ -100,12 +100,13 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
   // The chosen file's name; null when the CSV was pasted (or the text was edited after choosing).
   const [sourceName, setSourceName] = useState<string | null>(null)
   const [fileError, setFileError] = useState(false)
+  const [inKg, setInKg] = useState(false)
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
   const { library } = deps
 
   const read = useMemo(
-    () => (text.trim() === '' ? null : readWorkoutImport(text, { unit: 'lb', today: localDate(deviceClock()) })),
-    [text],
+    () => (text.trim() === '' ? null : readWorkoutImport(text, { unit: inKg ? 'kg' : 'lb', today: localDate(deviceClock()) })),
+    [text, inKg],
   )
   const checked = read?.ok ? read.checked : null
 
@@ -192,7 +193,6 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
           <h2 className={heading}>Add CSV</h2>
           <p className="text-sm text-zinc-400">
             A CSV with one row per set: <code className="text-zinc-300">date,exercise,weight,reps,rpe,warmup,notes</code>.
-            Weights in pounds.
           </p>
           <label className={`${button} flex cursor-pointer items-center justify-center self-start bg-zinc-800 text-zinc-100`}>
             Choose file
@@ -224,6 +224,24 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
             aria-label="CSV text"
             className="rounded-lg bg-zinc-900 p-3 font-mono text-base text-zinc-100 placeholder:text-zinc-600"
           />
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-zinc-900 px-3">
+            <span className="flex flex-col py-2">
+              <span className="text-sm font-semibold">This file is in kg</span>
+              <span className="text-xs text-zinc-400">
+                {inKg ? 'Weights are converted to pounds on import.' : 'Off: weights are read as pounds.'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={inKg}
+              onChange={(event) => {
+                setInKg(event.target.checked)
+                if (save.status !== 'saving') setSave({ status: 'idle' })
+              }}
+              className="h-6 w-6 shrink-0 accent-emerald-500"
+            />
+          </label>
         </section>
 
         {read && (
@@ -281,6 +299,14 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
               <dd>{plan.summary.setCount}</dd>
               <dt className="text-zinc-400">Exercises</dt>
               <dd>{plan.summary.exerciseCount}</dd>
+              {plan.summary.heaviestWeightLb !== null && (
+                <>
+                  <dt className="text-zinc-400">Heaviest set</dt>
+                  <dd>
+                    {plan.summary.heaviestWeightLb} lb{inKg && ' (converted from kg)'}
+                  </dd>
+                </>
+              )}
               <dt className="text-zinc-400">Dates</dt>
               <dd>
                 {plan.summary.firstDate === plan.summary.lastDate

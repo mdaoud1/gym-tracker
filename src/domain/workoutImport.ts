@@ -199,8 +199,10 @@ function checkRow(
   const exercise = cell('exercise')
   if (exercise === '') return { line, reason: 'missing-exercise' }
 
-  const weightLb = parseNumber(cell('weight'))
-  if (weightLb === null) return { line, reason: 'bad-weight' }
+  const weight = parseNumber(cell('weight'))
+  if (weight === null) return { line, reason: 'bad-weight' }
+  // Converted before the checks, so the maximum applies in pounds.
+  const weightLb = options.unit === 'kg' ? kgToLb(weight) : weight
   if (weightLb < MIN_WEIGHT_LB) return { line, reason: 'negative-weight' }
   if (weightLb > MAX_WEIGHT_LB) return { line, reason: 'weight-too-heavy' }
 
@@ -218,6 +220,13 @@ function checkRow(
 
   const notes = cell('notes')
   return { line, date, exercise, weightLb, reps, rpe, isWarmup: warmup === 'yes', notes: notes === '' ? null : notes }
+}
+
+const LB_PER_KG = 2.20462262
+
+/** Kilograms to pounds, rounded to 0.01 lb like every stored weight. The only unit conversion in the app. */
+function kgToLb(kg: number): number {
+  return Math.round(kg * LB_PER_KG * 100) / 100
 }
 
 /** A plain decimal number, or null when the text is empty or not a number. */
@@ -273,6 +282,8 @@ export type ImportSummary = {
   setCount: number
   /** Distinct exercises across the import. */
   exerciseCount: number
+  /** The heaviest set's weight in pounds (after any kg conversion); null when the plan is empty. */
+  heaviestWeightLb: number | null
   /** Null when the plan is empty. */
   firstDate: string | null
   lastDate: string | null
@@ -321,12 +332,18 @@ export function planWorkoutImport(
         workoutCount: workouts.length,
         setCount,
         exerciseCount: exerciseIds.size,
+        heaviestWeightLb: heaviestWeightLb(workouts),
         firstDate: dates[0] ?? null,
         lastDate: dates[dates.length - 1] ?? null,
       },
       clashDates: dates.filter((date) => existing.has(date)),
     },
   }
+}
+
+function heaviestWeightLb(workouts: readonly PlannedWorkout[]): number | null {
+  const weights = workouts.flatMap((workout) => workout.exercises.flatMap((item) => item.sets.map((set) => set.weightLb)))
+  return weights.length > 0 ? Math.max(...weights) : null
 }
 
 function planWorkout(date: string, rows: readonly ImportRow[], resolutions: ImportResolutions): PlannedWorkout {

@@ -36,7 +36,7 @@ const PLAN: ImportPlan = {
       exercises: [{ exerciseId: 'bench', sets: [{ setNumber: 1, weightLb: 100, reps: 5, rpe: null, isWarmup: false }] }],
     },
   ],
-  summary: { workoutCount: 1, setCount: 1, exerciseCount: 1, firstDate: '2026-03-02', lastDate: '2026-03-02' },
+  summary: { workoutCount: 1, setCount: 1, exerciseCount: 1, heaviestWeightLb: 100, firstDate: '2026-03-02', lastDate: '2026-03-02' },
   clashDates: [],
 }
 

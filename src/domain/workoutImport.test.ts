@@ -173,6 +173,31 @@ describe('Read workout import: CSV as spreadsheets and AI chats write it', () =>
   })
 })
 
+describe('Read workout import: kg files', () => {
+  const KG = { unit: 'kg', today: TODAY } as const
+  const weights = (unit: typeof KG | typeof LB, ...values: string[]) => {
+    const result = readWorkoutImport(csv('date,exercise,weight,reps', ...values.map((value) => `2026-03-02,Squat,${value},5`)), unit)
+    if (!result.ok) throw new Error(`did not read: ${result.failure.kind}`)
+    return { lb: result.checked.rows.map((row) => row.weightLb), bad: result.checked.badRows }
+  }
+
+  it('converts kg to lb once, rounded to 0.01', () => {
+    expect(weights(KG, '100', '0', '2.5', '22.5', '142.5').lb).toEqual([220.46, 0, 5.51, 49.6, 314.16])
+  })
+
+  it('leaves lb files exactly as written', () => {
+    expect(weights(LB, '100', '0', '2.5', '135.25').lb).toEqual([100, 0, 2.5, 135.25])
+  })
+
+  it('checks the maximum after conversion: a kg weight under the lb limit can still be too heavy', () => {
+    const lb = weights(LB, '1000', '9999').lb
+    const kg = weights(KG, '1000', '9999')
+    expect(lb).toEqual([1000, 9999])
+    expect(kg.lb).toEqual([2204.62])
+    expect(kg.bad).toEqual([{ line: 3, reason: 'weight-too-heavy' }])
+  })
+})
+
 describe('Read workout import: file-level failures', () => {
   it('fails empty input, whitespace and a lone code fence', () => {
     for (const text of ['', '  \n\r\n', '```\n```\n']) {
@@ -268,7 +293,7 @@ describe('Plan workout import', () => {
             ],
           },
         ],
-        summary: { workoutCount: 2, setCount: 5, exerciseCount: 3, firstDate: '2026-03-02', lastDate: '2026-03-05' },
+        summary: { workoutCount: 2, setCount: 5, exerciseCount: 3, heaviestWeightLb: 225, firstDate: '2026-03-02', lastDate: '2026-03-05' },
         clashDates: [],
       },
     })

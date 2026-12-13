@@ -42,6 +42,7 @@ describe('ImportRepository', () => {
         workoutCount: workouts.length,
         setCount: sets.length,
         exerciseCount: new Set(workouts.flatMap((workout) => workout.exercises.map((item) => item.exerciseId))).size,
+        heaviestWeightLb: sets.length > 0 ? Math.max(...sets.map((set) => set.weightLb)) : null,
         firstDate: workouts[0]?.date ?? null,
         lastDate: workouts[workouts.length - 1]?.date ?? null,
       },
