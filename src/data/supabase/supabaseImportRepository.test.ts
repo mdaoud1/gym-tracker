@@ -7,7 +7,7 @@ import { createSupabaseImportRepository } from './supabaseImportRepository.ts'
 
 type Response = { data: unknown; error: { code: string; message: string } | null }
 
-/** A client whose RPC answers with `response` (any chain of builder calls, then awaited). */
+/** A client whose RPC and table queries answer with `response` (any chain of builder calls, then awaited). */
 function repositoryAnswering(response: Response, signedIn = true) {
   const query = (): unknown =>
     new Proxy(
@@ -23,6 +23,7 @@ function repositoryAnswering(response: Response, signedIn = true) {
   const client = {
     auth: { getSession: async () => ({ data: { session }, error: null }) },
     rpc: () => query(),
+    from: () => query(),
   }
   return createSupabaseImportRepository(client as unknown as GymSupabaseClient)
 }
@@ -36,6 +37,7 @@ const PLAN: ImportPlan = {
     },
   ],
   summary: { workoutCount: 1, setCount: 1, exerciseCount: 1, firstDate: '2026-03-02', lastDate: '2026-03-02' },
+  clashDates: [],
 }
 
 const failure = (code: string) => ({ data: null, error: { code, message: 'refused' } })
@@ -64,5 +66,16 @@ describe('Supabase import repository', () => {
       ok: false,
       error: 'not-signed-in',
     })
+  })
+
+  it('classifies undo results', async () => {
+    const undo = (response: Response, signedIn = true) => repositoryAnswering(response, signedIn).undo('import-1')
+
+    expect(await undo({ data: [{ id: 'import-1' }], error: null })).toEqual({ ok: true })
+    expect(await undo({ data: [], error: null })).toEqual({ ok: false, error: 'not-found' })
+    expect(await undo(failure('22P02'))).toEqual({ ok: false, error: 'not-found' })
+    expect(await undo(failure(''))).toEqual({ ok: false, error: 'network' })
+    expect(await undo(failure('XX000'))).toEqual({ ok: false, error: 'unknown' })
+    expect(await undo({ data: [], error: null }, false)).toEqual({ ok: false, error: 'not-signed-in' })
   })
 })

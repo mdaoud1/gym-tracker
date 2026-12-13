@@ -75,6 +75,7 @@ export type {
   ExportTableName,
   ExportTables,
   ExportUser,
+  ImportTableRow,
   ProfileRow,
   SetRow,
   SplitDayExerciseRow,

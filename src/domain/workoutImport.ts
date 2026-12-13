@@ -198,16 +198,26 @@ export type ImportSummary = {
   lastDate: string | null
 }
 
-export type ImportPlan = { workouts: PlannedWorkout[]; summary: ImportSummary }
+export type ImportPlan = {
+  workouts: PlannedWorkout[]
+  summary: ImportSummary
+  /** Planned dates that already have a finished workout in the app, in date order, each once. */
+  clashDates: string[]
+}
 
 export type PlanWorkoutImportResult = { ok: true; plan: ImportPlan } | { ok: false; unresolvedNames: string[] }
 
 /**
  * The workouts a checked import becomes: one per date, in date order. Within a date, exercises keep the
  * order they first appear in (an exercise that comes back later keeps its one entry) and sets keep file order.
- * Every name must have a resolution.
+ * Every name must have a resolution. `existingDates` are the local `YYYY-MM-DD` dates of the user's
+ * finished workouts; planned dates among them are reported as clashes (the import still goes ahead).
  */
-export function planWorkoutImport(checked: CheckedImport, resolutions: ImportResolutions): PlanWorkoutImportResult {
+export function planWorkoutImport(
+  checked: CheckedImport,
+  resolutions: ImportResolutions,
+  existingDates: readonly string[],
+): PlanWorkoutImportResult {
   const unresolvedNames = checked.names.map(({ name }) => name).filter((name) => !Object.hasOwn(resolutions, name))
   if (unresolvedNames.length > 0) return { ok: false, unresolvedNames }
 
@@ -216,6 +226,7 @@ export function planWorkoutImport(checked: CheckedImport, resolutions: ImportRes
   const dates = [...rowsByDate.keys()].sort()
 
   const workouts = dates.map((date) => planWorkout(date, rowsByDate.get(date) ?? [], resolutions))
+  const existing = new Set(existingDates)
   const exerciseIds = new Set(workouts.flatMap((workout) => workout.exercises.map((item) => item.exerciseId)))
   const setCount = workouts.reduce(
     (total, workout) => total + workout.exercises.reduce((sum, item) => sum + item.sets.length, 0),
@@ -233,6 +244,7 @@ export function planWorkoutImport(checked: CheckedImport, resolutions: ImportRes
         firstDate: dates[0] ?? null,
         lastDate: dates[dates.length - 1] ?? null,
       },
+      clashDates: dates.filter((date) => existing.has(date)),
     },
   }
 }

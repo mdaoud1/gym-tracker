@@ -133,7 +133,7 @@ describe('Plan workout import', () => {
       ),
     )
 
-    const result = planWorkoutImport(file, { Squat: exercise('squat-id'), Bench: exercise('bench-id'), Row: exercise('row-id') })
+    const result = planWorkoutImport(file, { Squat: exercise('squat-id'), Bench: exercise('bench-id'), Row: exercise('row-id') }, [])
 
     expect(result).toEqual({
       ok: true,
@@ -168,6 +168,7 @@ describe('Plan workout import', () => {
           },
         ],
         summary: { workoutCount: 2, setCount: 5, exerciseCount: 3, firstDate: '2026-03-02', lastDate: '2026-03-05' },
+        clashDates: [],
       },
     })
   })
@@ -185,7 +186,7 @@ describe('Plan workout import', () => {
       ),
     )
 
-    const result = planWorkoutImport(file, { 'Pull Up': exercise('pull-up-id'), Curl: exercise('curl-id') })
+    const result = planWorkoutImport(file, { 'Pull Up': exercise('pull-up-id'), Curl: exercise('curl-id') }, [])
 
     expect(result.ok && result.plan.workouts.map((workout) => workout.notes)).toEqual([
       'Pull Up: bodyweight 180; grip slipped\nCurl: ez bar',
@@ -196,7 +197,30 @@ describe('Plan workout import', () => {
   it('refuses names that have no resolution', () => {
     const file = checked(csv('date,exercise,weight,reps', '2026-03-02,Squat,100,5', '2026-03-02,Lunge,50,8', '2026-03-02,Dip,0,8'))
 
-    expect(planWorkoutImport(file, { Squat: exercise('squat-id') })).toEqual({ ok: false, unresolvedNames: ['Lunge', 'Dip'] })
+    expect(planWorkoutImport(file, { Squat: exercise('squat-id') }, [])).toEqual({ ok: false, unresolvedNames: ['Lunge', 'Dip'] })
+  })
+
+  describe('clash dates', () => {
+    const file = checked(
+      csv('date,exercise,weight,reps', '2026-03-09,Squat,100,5', '2026-03-02,Squat,100,5', '2026-03-05,Squat,100,5', '2026-03-02,Squat,110,5'),
+    )
+    const clashes = (existingDates: string[]) => {
+      const result = planWorkoutImport(file, { Squat: exercise('squat-id') }, existingDates)
+      return result.ok ? result.plan.clashDates : 'not planned'
+    }
+
+    it('reports none when no planned date has a workout yet', () => {
+      expect(clashes([])).toEqual([])
+      expect(clashes(['2026-03-01', '2026-03-10'])).toEqual([])
+    })
+
+    it('reports each planned date that already has a workout, in date order', () => {
+      expect(clashes(['2026-03-09', '2026-02-01', '2026-03-05'])).toEqual(['2026-03-05', '2026-03-09'])
+    })
+
+    it('reports a date once when the file has it on several rows and the app has several workouts on it', () => {
+      expect(clashes(['2026-03-02', '2026-03-02'])).toEqual(['2026-03-02'])
+    })
   })
 })
 

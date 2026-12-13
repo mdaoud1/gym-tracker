@@ -6,14 +6,14 @@ Spec: `../spec.md`
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] ImportRepository `list()` (newest first, with counts) and `undo(importId)` (deletes the imports row; cascades remove workouts, workout exercises and sets).
-- [ ] Undo confirmation copy mentions lost edits; custom exercises are kept.
-- [ ] The domain Plan function reports clash dates given the local dates of existing finished workouts (from the workout repository's finished summaries, converted by the caller).
-- [ ] The preview shows the clash warning with the dates and still allows Import.
-- [ ] The finished-workout list (Today, History, exercise history) refreshes after an import and after an undo.
-- [ ] Export includes the `imports` table and `workouts.import_id`; the export's domain row types and tests are updated.
-- [ ] Contract tests: list shows counts newest first; undo removes every created workout and set but keeps custom exercises; user B can't list, see or undo A's imports (undo by B leaves A's import intact); export includes imports.
-- [ ] Vitest: clash dates (none, some, the same date twice in the file).
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] ImportRepository `list()` (newest first, with counts) and `undo(importId)` (deletes the imports row; cascades remove workouts, workout exercises and sets).
+- [x] Undo confirmation copy mentions lost edits; custom exercises are kept.
+- [x] The domain Plan function reports clash dates given the local dates of existing finished workouts (from the workout repository's finished summaries, converted by the caller).
+- [x] The preview shows the clash warning with the dates and still allows Import.
+- [x] The finished-workout list (Today, History, exercise history) refreshes after an import and after an undo.
+- [x] Export includes the `imports` table and `workouts.import_id`; the export's domain row types and tests are updated.
+- [x] Contract tests: list shows counts newest first; undo removes every created workout and set but keeps custom exercises; user B can't list, see or undo A's imports (undo by B leaves A's import intact); export includes imports.
+- [x] Vitest: clash dates (none, some, the same date twice in the file).
+- [x] `tsc --noEmit` and `vitest run` pass.

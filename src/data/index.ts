@@ -34,7 +34,14 @@ export type {
 } from './bodyWeightRepository.ts'
 export type { Exercise, ExerciseRepository, ExerciseWriteError, ExerciseWriteResult } from './exerciseRepository.ts'
 export type { ExportFetchError, ExportRepository, ExportRowsResult } from './exportRepository.ts'
-export type { ImportRepository, ImportWorkoutsError, ImportWorkoutsResult } from './importRepository.ts'
+export type {
+  ImportRecord,
+  ImportRepository,
+  ImportWorkoutsError,
+  ImportWorkoutsResult,
+  UndoImportError,
+  UndoImportResult,
+} from './importRepository.ts'
 export type {
   Split,
   SplitDay,

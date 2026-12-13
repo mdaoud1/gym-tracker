@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import type { ImportRepository, ImportWorkoutsError } from '../data/index.ts'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ImportRecord, ImportRepository, ImportWorkoutsError, UndoImportError } from '../data/index.ts'
 import {
   matchImportNames,
   planWorkoutImport,
@@ -8,17 +8,24 @@ import {
   type ImportResolution,
   type ImportRowProblem,
 } from '../domain/index.ts'
+import { calendarDayUtc } from './calendarDay.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { LoadError } from './LoadError.tsx'
 import { Loading } from './Loading.tsx'
+import { shortDate } from './shortDate.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
 /** What the import screen needs from the app. */
 export type ImportDeps = {
   repository: ImportRepository
   library: ExerciseLibrary
-  /** Workouts were imported: lists that include finished workouts reload. */
-  onImported: () => void
+  /**
+   * Local `YYYY-MM-DD` dates of the user's finished workouts, for the clash warning; null while they
+   * load (no warning is shown then).
+   */
+  existingWorkoutDates: readonly string[] | null
+  /** Workouts were imported or undone: lists that include finished workouts reload. */
+  onWorkoutsChanged: () => void
   onOpenHistory: () => void
 }
 
@@ -50,6 +57,20 @@ const importErrorText: Record<ImportWorkoutsError, string> = {
   network: "Couldn't reach the server. Check your connection and try again. Nothing was saved.",
   unknown: 'The import failed. Please try again. Nothing was saved.',
 }
+
+const undoErrorText: Record<UndoImportError, string> = {
+  'not-found': 'This import is already gone.',
+  'not-signed-in': "Couldn't undo the import. Sign in again and retry.",
+  network: "Couldn't reach the server. Check your connection and try again.",
+  unknown: "Couldn't undo the import. Please try again.",
+}
+
+/** `YYYY-MM-DD` as a short date, e.g. "Mar 2", never shifted by the device's time zone. */
+function shortCalendarDate(date: string): string {
+  return new Date(calendarDayUtc(date)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 const heading = 'text-sm font-semibold uppercase tracking-wide text-zinc-400'
 const button = 'min-h-11 rounded-lg px-4 text-sm font-semibold disabled:opacity-60'
@@ -88,9 +109,11 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
     for (const { name, match } of matches) {
       if (match.kind === 'exact') resolutions[name] = { kind: 'exercise', exerciseId: match.exerciseId }
     }
-    const result = planWorkoutImport(checked, resolutions)
+    const result = planWorkoutImport(checked, resolutions, deps.existingWorkoutDates ?? [])
     return result.ok && result.plan.workouts.length > 0 ? result.plan : null
-  }, [checked, matches])
+  }, [checked, matches, deps.existingWorkoutDates])
+
+  const pastImports = usePastImports(deps.repository)
 
   async function handleImport() {
     if (!plan) return
@@ -104,7 +127,8 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
       }
       setSave({ status: 'done', workoutCount: result.workoutCount, setCount: result.setCount })
       setText('')
-      deps.onImported()
+      deps.onWorkoutsChanged()
+      pastImports.reload()
     } catch {
       setSave({ status: 'failed', error: 'unknown' })
     }
@@ -221,6 +245,19 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
                   : `${plan.summary.firstDate} to ${plan.summary.lastDate}`}
               </dd>
             </dl>
+            {plan.clashDates.length > 0 && (
+              <div role="alert" className="flex flex-col gap-1 rounded-lg bg-amber-950/40 p-3 text-sm text-amber-300">
+                <p>
+                  {plan.clashDates.length === 1 ? 'This date already has' : 'These dates already have'} a workout in the app.
+                  Importing adds another workout on {plan.clashDates.length === 1 ? 'it' : 'each'}:
+                </p>
+                <ul className="list-disc pl-5">
+                  {plan.clashDates.map((date) => (
+                    <li key={date}>{shortCalendarDate(date)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {save.status === 'failed' && (
               <p role="alert" className="text-sm text-red-400">
                 {importErrorText[save.error]}
@@ -237,8 +274,159 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
           </section>
         )}
 
-        {/* Past imports (with Undo) slot in here. */}
+        <PastImportsSection
+          pastImports={pastImports}
+          onUndone={() => {
+            pastImports.reload()
+            deps.onWorkoutsChanged()
+          }}
+          undo={(importId) => deps.repository.undo(importId)}
+        />
       </div>
     </div>
+  )
+}
+
+type PastImports =
+  | { status: 'loading'; reload: () => void }
+  | { status: 'error'; reload: () => void }
+  | { status: 'ready'; records: ImportRecord[]; reload: () => void }
+
+/** The user's past imports, newest first; `reload` fetches them again (keeping the list on screen). */
+function usePastImports(repository: ImportRepository): PastImports {
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'error' } | { status: 'ready'; records: ImportRecord[] }>({
+    status: 'loading',
+  })
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+
+  useEffect(() => {
+    let active = true
+    setState((current) => (current.status === 'ready' ? current : { status: 'loading' }))
+    repository
+      .list()
+      .then((records) => active && setState({ status: 'ready', records }))
+      .catch(() => active && setState({ status: 'error' }))
+    return () => {
+      active = false
+    }
+  }, [repository, attempt])
+
+  return { ...state, reload }
+}
+
+function PastImportsSection({
+  pastImports,
+  undo,
+  onUndone,
+}: {
+  pastImports: PastImports
+  undo: (importId: string) => Promise<{ ok: true } | { ok: false; error: UndoImportError }>
+  onUndone: () => void
+}) {
+  if (pastImports.status === 'ready' && pastImports.records.length === 0) return null
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className={heading}>Past imports</h2>
+      {pastImports.status === 'loading' && <Loading what="past imports" />}
+      {pastImports.status === 'error' && <LoadError what="your past imports" retry={pastImports.reload} />}
+      {pastImports.status === 'ready' && (
+        <ul className="flex flex-col gap-2">
+          {pastImports.records.map((record) => (
+            <PastImportRow key={record.id} record={record} undo={undo} onUndone={onUndone} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** One past import with Undo behind an inline confirmation. */
+function PastImportRow({
+  record,
+  undo,
+  onUndone,
+}: {
+  record: ImportRecord
+  undo: (importId: string) => Promise<{ ok: true } | { ok: false; error: UndoImportError }>
+  onUndone: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [undoing, setUndoing] = useState(false)
+  const [error, setError] = useState<UndoImportError | null>(null)
+
+  async function confirmUndo() {
+    if (undoing) return
+    setUndoing(true)
+    setError(null)
+    try {
+      const result = await undo(record.id)
+      // Already gone counts as undone: the list reloads without it.
+      if (result.ok || result.error === 'not-found') {
+        onUndone()
+        return
+      }
+      setError(result.error)
+    } catch {
+      setError('unknown')
+    }
+    setUndoing(false)
+  }
+
+  const workouts = plural(record.workoutCount, 'workout', 'workouts')
+  return (
+    <li className="flex flex-col gap-3 rounded-lg bg-zinc-900 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{record.sourceName ?? 'Pasted'}</p>
+          <p className="text-sm text-zinc-400">
+            {shortDate(record.createdAt)} · {workouts} · {plural(record.setCount, 'set', 'sets')}
+          </p>
+        </div>
+        {!confirming && (
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className={`${button} shrink-0 bg-zinc-800 text-red-400`}
+          >
+            Undo
+          </button>
+        )}
+      </div>
+      {confirming && (
+        <div role="alertdialog" aria-label="Undo import" className="flex flex-col gap-3">
+          <p className="text-sm">
+            Delete the {workouts} from this import? Any edits made to them since are lost too. Exercises you created
+            stay in your library.
+          </p>
+          {error && (
+            <p role="alert" className="text-sm text-red-400">
+              {undoErrorText[error]}
+            </p>
+          )}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false)
+                setError(null)
+              }}
+              disabled={undoing}
+              className={`${button} flex-1 bg-zinc-800`}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmUndo}
+              disabled={undoing}
+              className={`${button} flex-1 bg-red-500 text-zinc-950`}
+            >
+              {undoing ? 'Undoing…' : 'Undo import'}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   )
 }

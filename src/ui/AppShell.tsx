@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import {
   bodyWeightRepository,
   exerciseRepository,
@@ -10,7 +10,7 @@ import {
   type AuthSession,
 } from '../data/index.ts'
 import { BodyScreen } from './BodyScreen.tsx'
-import { deviceClock } from './deviceClock.ts'
+import { deviceClock, localDate } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
@@ -80,6 +80,12 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
   const bodyWeights = useBodyWeights(bodyWeightRepository)
+  // The import's clash warning compares planned dates with the local start dates of finished workouts.
+  const historySummaries = history.status === 'ready' ? history.summaries : null
+  const existingWorkoutDates = useMemo(
+    () => historySummaries?.map((summary) => localDate(new Date(summary.startedAt))) ?? null,
+    [historySummaries],
+  )
   useKeepFocusedFieldVisible()
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
@@ -99,7 +105,8 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             importing={{
               repository: importRepository,
               library,
-              onImported: () => {
+              existingWorkoutDates,
+              onWorkoutsChanged: () => {
                 // Imported workouts are finished workouts: History and Today's lists reload.
                 if (history.status === 'error') history.retry()
                 else if (history.status === 'ready') history.refresh()

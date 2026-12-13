@@ -3,6 +3,7 @@ import type { ImportPlan } from '../../domain/index.ts'
 import type { ImportRepository } from '../importRepository.ts'
 import type { WorkoutRepository } from '../workoutRepository.ts'
 import { signInAs, type SignedInTestUser } from './contractTestClients.ts'
+import { createSupabaseExportRepository } from './supabaseExportRepository.ts'
 import { createSupabaseImportRepository } from './supabaseImportRepository.ts'
 import { createSupabaseWorkoutRepository } from './supabaseWorkoutRepository.ts'
 
@@ -10,6 +11,7 @@ describe('ImportRepository', () => {
   let a: SignedInTestUser
   let b: SignedInTestUser
   let aImports: ImportRepository
+  let bImports: ImportRepository
   let aWorkouts: WorkoutRepository
   let builtInId: string
   let aCustomId: string
@@ -43,6 +45,7 @@ describe('ImportRepository', () => {
         firstDate: workouts[0]?.date ?? null,
         lastDate: workouts[workouts.length - 1]?.date ?? null,
       },
+      clashDates: [],
     }
   }
 
@@ -50,6 +53,7 @@ describe('ImportRepository', () => {
     a = await signInAs('A')
     b = await signInAs('B')
     aImports = createSupabaseImportRepository(a.client)
+    bImports = createSupabaseImportRepository(b.client)
     aWorkouts = createSupabaseWorkoutRepository(a.client)
     const builtIn = await a.client.from('exercises').select('id').is('owner_id', null).limit(1).single()
     if (builtIn.error) throw new Error(builtIn.error.message)
@@ -183,7 +187,9 @@ describe('ImportRepository', () => {
       warmupSetCount: 1,
     })
     const history = await aWorkouts.exerciseHistory([aCustomId])
-    expect(history[aCustomId]?.map((set) => [set.workoutStartedAt, set.weightLb, set.isWarmup])).toEqual([
+    // exerciseHistory returns sets in id order (random UUIDs); the domain orders them by completed_at.
+    const sets = [...(history[aCustomId] ?? [])].sort((x, y) => x.completedAt.localeCompare(y.completedAt))
+    expect(sets.map((set) => [set.workoutStartedAt, set.weightLb, set.isWarmup])).toEqual([
       ['2026-02-10T12:00:00+00:00', 20, true],
       ['2026-02-10T12:00:00+00:00', 35, false],
     ])
@@ -211,5 +217,98 @@ describe('ImportRepository', () => {
     expect(await importIds()).toEqual(before)
     const stray = await a.client.from('workouts').select('id').eq('started_at', '2026-02-11T12:00:00+00:00')
     expect(stray.data).toEqual([])
+  })
+  /** One workout on `date` with one set of `exerciseId`. */
+  function oneSet(date: string, exerciseId: string): ImportPlan {
+    return plan([
+      { date, notes: null, exercises: [{ exerciseId, sets: [{ setNumber: 1, weightLb: 50, reps: 5, rpe: null, isWarmup: false }] }] },
+    ])
+  }
+
+  async function importOrThrow(importPlan: ImportPlan, sourceName: string | null): Promise<string> {
+    const result = await aImports.importWorkouts(importPlan, sourceName, 'UTC')
+    if (!result.ok) throw new Error(`import failed: ${result.error}`)
+    aImportIds.push(result.importId)
+    return result.importId
+  }
+
+  it('lists imports newest first with their source name and counts', async () => {
+    const older = await importOrThrow(oneSet('2026-01-05', builtInId), null)
+    const newer = await importOrThrow(
+      plan([
+        ...oneSet('2026-01-06', builtInId).workouts,
+        {
+          date: '2026-01-07',
+          notes: null,
+          exercises: [
+            { exerciseId: aCustomId, sets: [{ setNumber: 1, weightLb: 20, reps: 10, rpe: null, isWarmup: false }] },
+            { exerciseId: builtInId, sets: [{ setNumber: 1, weightLb: 60, reps: 5, rpe: null, isWarmup: false }] },
+          ],
+        },
+      ]),
+      'log.csv',
+    )
+
+    const listed = await aImports.list()
+    const ours = listed.filter((record) => record.id === older || record.id === newer)
+    expect(ours).toEqual([
+      { id: newer, sourceName: 'log.csv', createdAt: expect.any(String), workoutCount: 2, setCount: 3 },
+      { id: older, sourceName: null, createdAt: expect.any(String), workoutCount: 1, setCount: 1 },
+    ])
+  })
+
+  it('undo removes every workout, workout exercise and set the import created, and keeps custom exercises', async () => {
+    const importId = await importOrThrow(oneSet('2026-01-08', aCustomId), null)
+    const created = await a.client.from('workouts').select('id, workout_exercises (id, sets (id))').eq('import_id', importId)
+    if (created.error) throw new Error(created.error.message)
+    const workoutIds = created.data.map((row) => row.id)
+    const itemIds = created.data.flatMap((row) => row.workout_exercises.map((item) => item.id))
+    const setIds = created.data.flatMap((row) => row.workout_exercises.flatMap((item) => item.sets.map((set) => set.id)))
+    expect([workoutIds.length, itemIds.length, setIds.length]).toEqual([1, 1, 1])
+
+    expect(await aImports.undo(importId)).toEqual({ ok: true })
+
+    expect(await importIds()).not.toContain(importId)
+    expect((await a.client.from('workouts').select('id').in('id', workoutIds)).data).toEqual([])
+    expect((await a.client.from('workout_exercises').select('id').in('id', itemIds)).data).toEqual([])
+    expect((await a.client.from('sets').select('id').in('id', setIds)).data).toEqual([])
+    expect((await a.client.from('exercises').select('id').eq('id', aCustomId)).data).toEqual([{ id: aCustomId }])
+    expect(await aImports.undo(importId)).toEqual({ ok: false, error: 'not-found' })
+  })
+
+  it("user B can't list, see or undo A's imports", async () => {
+    const importId = await importOrThrow(oneSet('2026-01-09', builtInId), null)
+
+    expect((await bImports.list()).map((record) => record.id)).not.toContain(importId)
+    expect((await b.client.from('imports').select('id').eq('id', importId)).data).toEqual([])
+    expect((await b.client.from('workouts').select('id').eq('import_id', importId)).data).toEqual([])
+    expect(await bImports.undo(importId)).toEqual({ ok: false, error: 'not-found' })
+
+    expect(await importIds()).toContain(importId)
+    expect((await a.client.from('workouts').select('id').eq('import_id', importId)).data).toHaveLength(1)
+  })
+
+  it("the export includes the user's imports and each imported workout's import id, and not B's", async () => {
+    const importId = await importOrThrow(oneSet('2026-01-10', builtInId), 'export-check.csv')
+
+    const exported = await createSupabaseExportRepository(a.client).fetchAll()
+    if (!exported.ok) throw new Error(`export failed: ${exported.error}`)
+    expect(exported.rows.imports).toContainEqual({
+      id: importId,
+      user_id: a.session.userId,
+      source_name: 'export-check.csv',
+      workout_count: 1,
+      set_count: 1,
+      created_at: expect.any(String),
+    })
+    expect(exported.rows.workouts.filter((workout) => workout.import_id === importId)).toHaveLength(1)
+
+    const bExported = await createSupabaseExportRepository(b.client).fetchAll()
+    if (!bExported.ok) throw new Error(`export failed: ${bExported.error}`)
+    expect(bExported.rows.imports.map((record) => record.id)).not.toContain(importId)
+  })
+
+  it('undo of an id that is not a UUID finds nothing', async () => {
+    expect(await aImports.undo('not-a-uuid')).toEqual({ ok: false, error: 'not-found' })
   })
 })

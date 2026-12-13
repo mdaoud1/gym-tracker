@@ -1,6 +1,6 @@
 import type { ImportRepository } from '../importRepository.ts'
 import type { GymSupabaseClient } from './client.ts'
-import { signedInUserId } from './repositoryHelpers.ts'
+import { INVALID_UUID_CODE, signedInUserId } from './repositoryHelpers.ts'
 
 // foreign_key_violation: raised by import_workouts for an exercise the caller can't use.
 const UNKNOWN_EXERCISE_CODE = '23503'
@@ -39,6 +39,34 @@ export function createSupabaseImportRepository(client: GymSupabaseClient): Impor
         return { ok: false, error: INVALID_INPUT_CODES.has(error.code) ? 'invalid-input' : 'unknown' }
       }
       return { ok: true, importId: data.import_id, workoutCount: data.workout_count, setCount: data.set_count }
+    },
+
+    async list() {
+      const { data, error } = await client
+        .from('imports')
+        .select('id, source_name, created_at, workout_count, set_count')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+      if (error) throw new Error(`Could not load imports: ${error.message}`)
+      return data.map((row) => ({
+        id: row.id,
+        sourceName: row.source_name,
+        createdAt: row.created_at,
+        workoutCount: row.workout_count,
+        setCount: row.set_count,
+      }))
+    },
+
+    async undo(importId) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // Deleting the imports row cascades to its workouts, their workout exercises and sets.
+      const { data, error } = await client.from('imports').delete().eq('id', importId).select('id')
+      if (error) {
+        if (error.code === INVALID_UUID_CODE) return { ok: false, error: 'not-found' }
+        return { ok: false, error: error.code === '' ? 'network' : 'unknown' }
+      }
+      return data.length === 0 ? { ok: false, error: 'not-found' } : { ok: true }
     },
   }
 }

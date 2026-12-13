@@ -4,6 +4,7 @@ import {
   bodyWeightRow,
   exerciseRow,
   exportRows,
+  importRow,
   profileRow,
   setRow,
   splitDayExerciseRow,
@@ -30,6 +31,7 @@ describe('user data export', () => {
         splits: 0,
         split_days: 0,
         split_day_exercises: 0,
+        imports: 0,
         workouts: 0,
         workout_exercises: 0,
         sets: 0,
@@ -42,6 +44,7 @@ describe('user data export', () => {
         splits: [],
         split_days: [],
         split_day_exercises: [],
+        imports: [],
         workouts: [],
         workout_exercises: [],
         sets: [],
@@ -104,6 +107,10 @@ describe('user data export: order', () => {
         splitDayExerciseRow({ id: 'sde4', split_day_id: 'd3', exercise_id: 'c2', position: 0 }),
         splitDayExerciseRow({ id: 'sde3', split_day_id: 'd2', exercise_id: 'c2', position: 0 }),
       ],
+      imports: [
+        importRow({ id: 'i2', created_at: '2026-02-01T09:00:00+00:00' }),
+        importRow({ id: 'i1', created_at: '2026-01-15T09:00:00+00:00' }),
+      ],
       workouts: [
         workoutRow({ id: 'w1', started_at: '2026-01-02T10:00:00+00:00' }),
         workoutRow({ id: 'w3', started_at: '2026-01-01T10:00:00+00:00' }),
@@ -136,6 +143,7 @@ describe('user data export: order', () => {
       splits: ids(tables.splits),
       split_days: ids(tables.split_days),
       split_day_exercises: ids(tables.split_day_exercises),
+      imports: ids(tables.imports),
       workouts: ids(tables.workouts),
       workout_exercises: ids(tables.workout_exercises),
       sets: ids(tables.sets),
@@ -145,6 +153,7 @@ describe('user data export: order', () => {
       splits: ['s2', 's1'],
       split_days: ['d3', 'd2', 'd1'],
       split_day_exercises: ['sde4', 'sde3', 'sde2', 'sde1'],
+      imports: ['i1', 'i2'],
       workouts: ['w2', 'w3', 'w1'],
       workout_exercises: ['we3', 'we2', 'we1'],
       sets: ['st3', 'st2', 'st1'],
@@ -170,7 +179,8 @@ describe('user data export: rows as stored', () => {
       splits: [splitRow({ id: 's1' })],
       split_days: [splitDayRow({ id: 'd1', split_id: 's1' }), splitDayRow({ id: 'd2', split_id: 's1', position: 1 })],
       split_day_exercises: [splitDayExerciseRow({ id: 'sde1', split_day_id: 'd1', exercise_id: 'b1' })],
-      workouts: [workoutRow({ id: 'w1' })],
+      imports: [importRow({ id: 'i1' })],
+      workouts: [workoutRow({ id: 'w1', import_id: 'i1' })],
       workout_exercises: [workoutExerciseRow({ id: 'we1', workout_id: 'w1', exercise_id: 'c1' })],
       sets: [
         setRow({ id: 'st1', workout_exercise_id: 'we1', set_number: 1 }),
@@ -186,6 +196,7 @@ describe('user data export: rows as stored', () => {
       splits: 1,
       split_days: 2,
       split_day_exercises: 1,
+      imports: 1,
       workouts: 1,
       workout_exercises: 1,
       sets: 3,
@@ -214,6 +225,22 @@ describe('user data export: rows as stored', () => {
     expect(tables.workout_exercises).toEqual([exercise])
     expect(tables.sets).toEqual([set])
     expect(tables.body_weights).toEqual([bodyWeight])
+  })
+
+  it("keeps each import as stored and each imported workout's import id", () => {
+    const pasted = importRow({ id: 'i1', source_name: null, workout_count: 1, set_count: 4 })
+    const fromFile = importRow({ id: 'i2', source_name: 'log.csv', created_at: '2026-01-02T09:00:00+00:00' })
+    const imported = workoutRow({ id: 'w1', import_id: 'i1' })
+    const logged = workoutRow({ id: 'w2', started_at: '2026-01-03T10:00:00+00:00' })
+    const rows = exportRows({ imports: [fromFile, pasted], workouts: [logged, imported] })
+
+    const { tables } = buildUserDataExport(rows, EXPORTED_AT)
+
+    expect(tables.imports).toEqual([pasted, fromFile])
+    expect(tables.workouts.map((workout) => [workout.id, workout.import_id])).toEqual([
+      ['w1', 'i1'],
+      ['w2', null],
+    ])
   })
 })
 
