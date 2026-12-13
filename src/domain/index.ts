@@ -89,3 +89,26 @@ export type { NewPasswordFailure } from './newPassword.ts'
 export { MIN_PASSWORD_LENGTH, validateNewPassword } from './newPassword.ts'
 export type { AuthLink, AuthLinkKind } from './authLink.ts'
 export { parseAuthLink } from './authLink.ts'
+export type {
+  BadImportRow,
+  CheckedImport,
+  ImportFileFailure,
+  ImportMatch,
+  ImportName,
+  ImportNameMatch,
+  ImportPlan,
+  ImportResolution,
+  ImportResolutions,
+  ImportRow,
+  ImportRowProblem,
+  ImportSummary,
+  ImportUnit,
+  ImportWarning,
+  PlannedExercise,
+  PlannedSet,
+  PlannedWorkout,
+  PlanWorkoutImportResult,
+  ReadWorkoutImportOptions,
+  ReadWorkoutImportResult,
+} from './workoutImport.ts'
+export { matchImportNames, planWorkoutImport, readWorkoutImport } from './workoutImport.ts'

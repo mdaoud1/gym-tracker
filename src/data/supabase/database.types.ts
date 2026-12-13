@@ -73,6 +73,33 @@ export type Database = {
         }
         Relationships: []
       }
+      imports: {
+        Row: {
+          created_at: string
+          id: string
+          set_count: number
+          source_name: string | null
+          user_id: string
+          workout_count: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          set_count: number
+          source_name?: string | null
+          user_id?: string
+          workout_count: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          set_count?: number
+          source_name?: string | null
+          user_id?: string
+          workout_count?: number
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -274,6 +301,7 @@ export type Database = {
           active_seconds: number
           ended_at: string | null
           id: string
+          import_id: string | null
           notes: string | null
           phase_started_at: string
           rest_seconds: number
@@ -287,6 +315,7 @@ export type Database = {
           active_seconds?: number
           ended_at?: string | null
           id?: string
+          import_id?: string | null
           notes?: string | null
           phase_started_at?: string
           rest_seconds?: number
@@ -299,6 +328,7 @@ export type Database = {
           active_seconds?: number
           ended_at?: string | null
           id?: string
+          import_id?: string | null
           notes?: string | null
           phase_started_at?: string
           rest_seconds?: number
@@ -308,6 +338,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "workouts_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "imports"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "workouts_split_day_id_fkey"
             columns: ["split_day_id"]
@@ -323,6 +360,14 @@ export type Database = {
     }
     Functions: {
       delete_set: { Args: { set_id: string }; Returns: undefined }
+      import_workouts: {
+        Args: { source_name: string; time_zone: string; workouts: Json }
+        Returns: {
+          import_id: string
+          set_count: number
+          workout_count: number
+        }[]
+      }
       log_set: {
         Args: {
           completed_at: string

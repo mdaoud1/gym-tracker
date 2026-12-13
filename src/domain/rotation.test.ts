@@ -77,6 +77,20 @@ describe('Next split day', () => {
     expect(nextSplitDay(splitDays, workouts)).toEqual(splitDay('pull', 1))
   })
 
+  it('is never changed by imported workouts (they have no split day), whatever their dates', () => {
+    const splitDays = [splitDay('push', 0), splitDay('pull', 1), splitDay('legs', 2)]
+    const logged = [finishedWorkout('push', '2026-03-01T11:00:00.000Z')]
+    // Imported workouts end at their start: noon local on the date in the file, before or after real logs.
+    const imported = [
+      finishedWorkout(null, '2026-01-05T12:00:00.000Z'),
+      finishedWorkout(null, '2026-03-01T12:00:00.000Z'),
+      finishedWorkout(null, '2026-03-05T12:00:00.000Z'),
+    ]
+
+    expect(nextSplitDay(splitDays, [...logged, ...imported])).toEqual(nextSplitDay(splitDays, logged))
+    expect(nextSplitDay(splitDays, imported)).toEqual(splitDay('push', 0))
+  })
+
   it('ignores a later workout from another split', () => {
     const splitDays = [splitDay('push', 0), splitDay('pull', 1), splitDay('legs', 2)]
     const workouts = [

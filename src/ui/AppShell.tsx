@@ -3,6 +3,7 @@ import {
   bodyWeightRepository,
   exerciseRepository,
   exportRepository,
+  importRepository,
   splitRepository,
   workoutRepository,
   type AuthRepository,
@@ -95,6 +96,18 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             session={session}
             auth={auth}
             exports={exportRepository}
+            importing={{
+              repository: importRepository,
+              library,
+              onImported: () => {
+                // Imported workouts are finished workouts: History and Today's lists reload.
+                if (history.status === 'error') history.retry()
+                else if (history.status === 'ready') history.refresh()
+                if (finished.status === 'error') finished.retry()
+                else if (finished.status === 'ready') finished.refresh()
+              },
+              onOpenHistory: () => setTab('history'),
+            }}
             splits={splits}
             finished={finished}
             library={library}
