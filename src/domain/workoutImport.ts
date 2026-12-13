@@ -250,8 +250,11 @@ function distinctNames(rows: readonly ImportRow[]): ImportName[] {
   return [...counts].map(([name, setCount]) => ({ name, setCount }))
 }
 
-/** What a name in the file becomes: a library exercise (built-in or the user's own custom). */
-export type ImportResolution = { kind: 'exercise'; exerciseId: string }
+/**
+ * What a name in the file becomes: a library exercise (built-in or the user's own custom), or `skip`
+ * (its sets are left out). Several names may resolve to the same exercise.
+ */
+export type ImportResolution = { kind: 'exercise'; exerciseId: string } | { kind: 'skip' }
 
 /** Resolutions keyed by the name exactly as it appears in `CheckedImport.names`. */
 export type ImportResolutions = Readonly<Record<string, ImportResolution>>
@@ -316,7 +319,11 @@ export function planWorkoutImport(
   for (const row of checked.rows) rowsByDate.set(row.date, [...(rowsByDate.get(row.date) ?? []), row])
   const dates = [...rowsByDate.keys()].sort()
 
-  const workouts = dates.map((date) => planWorkout(date, rowsByDate.get(date) ?? [], resolutions))
+  // A date whose every name is skipped plans no workout.
+  const workouts = dates
+    .map((date) => planWorkout(date, rowsByDate.get(date) ?? [], resolutions))
+    .filter((workout) => workout.exercises.length > 0)
+  const plannedDates = workouts.map((workout) => workout.date)
   const existing = new Set(existingDates)
   const exerciseIds = new Set(workouts.flatMap((workout) => workout.exercises.map((item) => item.exerciseId)))
   const setCount = workouts.reduce(
@@ -333,10 +340,10 @@ export function planWorkoutImport(
         setCount,
         exerciseCount: exerciseIds.size,
         heaviestWeightLb: heaviestWeightLb(workouts),
-        firstDate: dates[0] ?? null,
-        lastDate: dates[dates.length - 1] ?? null,
+        firstDate: plannedDates[0] ?? null,
+        lastDate: plannedDates[plannedDates.length - 1] ?? null,
       },
-      clashDates: dates.filter((date) => existing.has(date)),
+      clashDates: plannedDates.filter((date) => existing.has(date)),
     },
   }
 }
@@ -350,7 +357,7 @@ function planWorkout(date: string, rows: readonly ImportRow[], resolutions: Impo
   const exercises = new Map<string, { name: string; sets: PlannedSet[]; notes: string[] }>()
   for (const row of rows) {
     const resolution = resolutions[row.exercise]
-    if (!resolution) continue
+    if (!resolution || resolution.kind === 'skip') continue
     const item = exercises.get(resolution.exerciseId) ?? { name: row.exercise, sets: [], notes: [] }
     item.sets.push({ setNumber: item.sets.length + 1, weightLb: row.weightLb, reps: row.reps, rpe: row.rpe, isWarmup: row.isWarmup })
     if (row.notes !== null && !item.notes.includes(row.notes)) item.notes.push(row.notes)
@@ -365,33 +372,136 @@ function planWorkout(date: string, rows: readonly ImportRow[], resolutions: Impo
   }
 }
 
-/** How a name in the file matches the library. Ticket 05 adds ranked suggestions. */
-export type ImportMatch = { kind: 'exact'; exerciseId: string } | { kind: 'none' }
+/**
+ * How a name in the file matches the library. `exact`: equal ignoring case, spacing and punctuation
+ * (resolved automatically). `suggested`: the closest exercise by shared words, for the user to confirm.
+ * `none`: no exercise shares a word with it.
+ */
+export type ImportMatch =
+  | { kind: 'exact'; exerciseId: string }
+  | { kind: 'suggested'; exerciseId: string }
+  | { kind: 'none' }
 
 export type ImportNameMatch = { name: string; match: ImportMatch }
 
 /**
- * Matches each distinct name against the user's searchable exercises (built-in and custom). A name
- * matches exactly when it equals an exercise's name ignoring case, spacing and punctuation. Archived
- * exercises never match. When several exercises are equal, the first by name then id wins, so input
- * order never matters.
+ * Suggests a library exercise for each distinct name. Only active exercises are offered (built-in and
+ * the user's own; archived never). Exact matches win; otherwise names are compared as words after
+ * normalising: lowercase, punctuation and extra spaces removed, plurals made singular and common
+ * shorthand expanded (DB → dumbbell, BB → barbell, OHP → overhead press, …). The suggestion shares the
+ * most words with the name. Ties go to a barbell exercise when the name names no equipment ("Squat" →
+ * Barbell Squat), then to the exercise with fewer other words, then by name and id, so input order
+ * never matters.
  */
 export function matchImportNames(
   names: readonly ImportName[],
   exercises: readonly SearchableExercise[],
 ): ImportNameMatch[] {
+  const active = exercises.filter((exercise) => exercise.archivedAt === null).sort(byName)
   const byKey = new Map<string, string>()
-  for (const exercise of exercises.filter((e) => e.archivedAt === null).sort(byName)) {
+  for (const exercise of active) {
     const key = exactKey(exercise.name)
     if (!byKey.has(key)) byKey.set(key, exercise.id)
   }
+  const candidates = active.map((exercise) => ({ id: exercise.id, words: matchWords(exercise.name) }))
+
   return names.map(({ name }) => {
     const exerciseId = byKey.get(exactKey(name))
-    return { name, match: exerciseId === undefined ? { kind: 'none' } : { kind: 'exact', exerciseId } }
+    if (exerciseId !== undefined) return { name, match: { kind: 'exact', exerciseId } }
+    const words = matchWords(name)
+    const preferBarbell = ![...words].some((word) => EQUIPMENT_WORDS.has(word))
+    const suggestion = bestCandidate(words, preferBarbell, candidates)
+    return { name, match: suggestion === null ? { kind: 'none' } : { kind: 'suggested', exerciseId: suggestion } }
   })
 }
 
 /** A name with case, spacing and punctuation removed. */
 function exactKey(name: string): string {
   return name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+// Shorthand and common misspellings in workout logs, expanded before comparing words.
+const ABBREVIATIONS: Readonly<Record<string, string>> = {
+  db: 'dumbbell',
+  dbs: 'dumbbell',
+  dumbell: 'dumbbell',
+  dumbells: 'dumbbell',
+  bb: 'barbell',
+  kb: 'kettlebell',
+  ez: 'ez bar',
+  ohp: 'overhead press',
+  rdl: 'romanian deadlift',
+  sldl: 'stiff legged deadlift',
+  bw: 'bodyweight',
+  ext: 'extension',
+  inc: 'incline',
+  dec: 'decline',
+  bp: 'bench press',
+  pullup: 'pull up',
+  pullups: 'pull up',
+  chinup: 'chin up',
+  chinups: 'chin up',
+  pushup: 'push up',
+  pushups: 'push up',
+  situp: 'sit up',
+  situps: 'sit up',
+}
+
+// Words too common to say two names are the same exercise.
+const FILLER_WORDS = new Set(['with', 'and', 'on', 'the', 'a', 'of', 'to', 'in', 'grip'])
+
+// Equipment words. Logs usually leave out "barbell", so a name without any of these reads as barbell.
+const EQUIPMENT_WORDS = new Set(['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'smith', 'band', 'ez', 'bodyweight', 'ball', 'plate', 'lever', 'sled'])
+
+/**
+ * The words that identify a name: normalised single words plus each adjacent pair joined, so
+ * "push downs" and "pushdown" share a word.
+ */
+function matchWords(name: string): Set<string> {
+  const words = name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(' ')
+    .filter((word) => word !== '')
+    .flatMap((word) => (ABBREVIATIONS[word] ?? word).split(' '))
+    .map(singular)
+    .filter((word) => !FILLER_WORDS.has(word))
+  const joined = words.slice(1).map((word, index) => singular(`${words[index]}${word}`))
+  return new Set([...words, ...joined])
+}
+
+/** A plural word made singular (presses → press, curls → curl, flies → fly); others unchanged. */
+function singular(word: string): string {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  if (word.length > 4 && /(ss|sh|ch|x)es$/.test(word)) return word.slice(0, -2)
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('us')) return word.slice(0, -1)
+  return word
+}
+
+/**
+ * The candidate sharing the most words with `words`; ties go to a barbell exercise when `preferBarbell`,
+ * then to fewest unshared words, then list order.
+ */
+function bestCandidate(
+  words: ReadonlySet<string>,
+  preferBarbell: boolean,
+  candidates: readonly { id: string; words: ReadonlySet<string> }[],
+): string | null {
+  let best: { id: string; shared: number; barbell: number; extra: number } | null = null
+  for (const candidate of candidates) {
+    let shared = 0
+    for (const word of candidate.words) if (words.has(word)) shared++
+    if (shared === 0) continue
+    const barbell = preferBarbell && candidate.words.has('barbell') ? 1 : 0
+    const extra = candidate.words.size - shared
+    if (
+      !best ||
+      shared > best.shared ||
+      (shared === best.shared && (barbell > best.barbell || (barbell === best.barbell && extra < best.extra)))
+    ) {
+      best = { id: candidate.id, shared, barbell, extra }
+    }
+  }
+  return best?.id ?? null
 }

@@ -6,11 +6,11 @@ Spec: `../spec.md`
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The domain Suggest matches function, exported via the domain entry point, takes the distinct names and the user's searchable exercises (built-in and custom, archived excluded). For each name it returns an auto-match or a ranked suggestion, possibly none. Normalisation: case, punctuation, extra spaces, singularising, and an abbreviation table (DB → dumbbell, BB → barbell, EZ → ez bar, OHP → overhead press, …). Ranking by word overlap, ties by name, independent of input order.
-- [ ] The domain Plan function accepts a `skip` resolution (those sets are dropped) and several names resolving to one exercise (merged into one workout exercise per workout, file order kept).
-- [ ] Review step UI: one row per name with set count, state (auto / suggested / chosen / new custom / skipped), search picker, create custom, skip. Import disabled until all are resolved.
-- [ ] A custom exercise created here is a normal custom exercise (stays after undo).
-- [ ] Vitest: exact match after normalisation, abbreviations, plurals, custom ranked alongside built-ins, archived excluded, no suggestion, order independence, skip, two names → one exercise. Fixtures recreate real quirks ("Triceps Pushdowns" / "Triceps Push downs", "Dumbell Shoulder Press" / "DB Shoulder Press") with made-up data.
-- [ ] `tsc --noEmit` and `vitest run` pass.
+- [x] The domain Suggest matches function, exported via the domain entry point, takes the distinct names and the user's searchable exercises (built-in and custom, archived excluded). For each name it returns an auto-match or a ranked suggestion, possibly none. Normalisation: case, punctuation, extra spaces, singularising, and an abbreviation table (DB → dumbbell, BB → barbell, EZ → ez bar, OHP → overhead press, …). Ranking by word overlap, ties by name, independent of input order.
+- [x] The domain Plan function accepts a `skip` resolution (those sets are dropped) and several names resolving to one exercise (merged into one workout exercise per workout, file order kept).
+- [x] Review step UI: one row per name with set count, state (auto / suggested / chosen / new custom / skipped), search picker, create custom, skip. Import disabled until all are resolved.
+- [x] A custom exercise created here is a normal custom exercise (stays after undo).
+- [x] Vitest: exact match after normalisation, abbreviations, plurals, custom ranked alongside built-ins, archived excluded, no suggestion, order independence, skip, two names → one exercise. Fixtures recreate real quirks ("Triceps Pushdowns" / "Triceps Push downs", "Dumbell Shoulder Press" / "DB Shoulder Press") with made-up data.
+- [x] `tsc --noEmit` and `vitest run` pass.

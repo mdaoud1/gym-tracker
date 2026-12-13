@@ -12,6 +12,7 @@ import {
 import { calendarDayUtc } from './calendarDay.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { LoadError } from './LoadError.tsx'
+import { ImportMatchStep, resolutionFor, type ImportChoices } from './ImportMatchStep.tsx'
 import { Loading } from './Loading.tsx'
 import { shortDate } from './shortDate.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
@@ -114,17 +115,24 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
     () => (checked && library.status === 'ready' ? matchImportNames(checked.names, library.exercises) : null),
     [checked, library],
   )
-  const unmatched = matches?.filter((item) => item.match.kind === 'none').map((item) => item.name) ?? []
+  // Decisions per name survive re-checks (kg switch, edits) and a failed import; a success clears them.
+  const [choices, setChoices] = useState<ImportChoices>({})
+  const resolutions = useMemo(() => {
+    if (!matches) return null
+    const resolved: Record<string, ImportResolution> = {}
+    for (const { name, match } of matches) {
+      const resolution = resolutionFor(name, match, choices)
+      if (resolution === null) return null
+      resolved[name] = resolution
+    }
+    return resolved
+  }, [matches, choices])
 
   const plan = useMemo(() => {
-    if (!checked || !matches) return null
-    const resolutions: Record<string, ImportResolution> = {}
-    for (const { name, match } of matches) {
-      if (match.kind === 'exact') resolutions[name] = { kind: 'exercise', exerciseId: match.exerciseId }
-    }
+    if (!checked || !resolutions) return null
     const result = planWorkoutImport(checked, resolutions, deps.existingWorkoutDates ?? [])
-    return result.ok && result.plan.workouts.length > 0 ? result.plan : null
-  }, [checked, matches, deps.existingWorkoutDates])
+    return result.ok ? result.plan : null
+  }, [checked, resolutions, deps.existingWorkoutDates])
 
   const pastImports = usePastImports(deps.repository)
 
@@ -158,6 +166,7 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
       setSave({ status: 'done', workoutCount: result.workoutCount, setCount: result.setCount })
       setText('')
       setSourceName(null)
+      setChoices({})
       deps.onWorkoutsChanged()
       pastImports.reload()
     } catch {
@@ -273,23 +282,34 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
             <h2 className={heading}>Match exercises</h2>
             {library.status === 'loading' && <Loading what="exercises" />}
             {library.status === 'error' && <LoadError what="your exercises" retry={library.retry} />}
-            {matches &&
-              (unmatched.length === 0 ? (
-                <p className="text-sm text-zinc-300">All {matches.length} exercise names match your library.</p>
-              ) : (
-                <div role="alert" className="flex flex-col gap-1 text-sm text-red-400">
-                  <p>These names don't match an exercise in your library. Rename them to the library name and paste again:</p>
-                  <ul className="list-disc pl-5">
-                    {unmatched.map((name) => (
-                      <li key={name}>{name}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+            {matches && library.status === 'ready' && (
+              <ImportMatchStep
+                names={checked.names}
+                matches={matches}
+                choices={choices}
+                library={library}
+                onChoose={(name, choice) => {
+                  setChoices((current) => {
+                    const next = { ...current }
+                    if (choice === null) delete next[name]
+                    else next[name] = choice
+                    return next
+                  })
+                  if (save.status === 'failed') setSave({ status: 'idle' })
+                }}
+              />
+            )}
           </section>
         )}
 
-        {plan && unmatched.length === 0 && (
+        {plan && plan.workouts.length === 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className={heading}>Preview</h2>
+            <p className="text-sm text-amber-400">Every name is skipped, so there is nothing to import.</p>
+          </section>
+        )}
+
+        {plan && plan.workouts.length > 0 && (
           <section className="flex flex-col gap-2">
             <h2 className={heading}>Preview</h2>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">

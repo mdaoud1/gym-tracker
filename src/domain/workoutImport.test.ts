@@ -326,6 +326,52 @@ describe('Plan workout import', () => {
     expect(planWorkoutImport(file, { Squat: exercise('squat-id') }, [])).toEqual({ ok: false, unresolvedNames: ['Lunge', 'Dip'] })
   })
 
+  it('leaves out the sets of skipped names, and a date with only skipped names plans no workout', () => {
+    const file = checked(
+      csv('date,exercise,weight,reps', '2026-03-02,Squat,100,5', '2026-03-02,Stretch,0,1', '2026-03-03,Stretch,0,1', '2026-03-04,Squat,110,5'),
+    )
+
+    const result = planWorkoutImport(file, { Squat: exercise('squat-id'), Stretch: { kind: 'skip' } }, ['2026-03-03'])
+
+    expect(result.ok && result.plan.workouts.map((workout) => [workout.date, workout.exercises.map((item) => item.sets.length)])).toEqual([
+      ['2026-03-02', [1]],
+      ['2026-03-04', [1]],
+    ])
+    expect(result.ok && result.plan.summary).toMatchObject({ workoutCount: 2, setCount: 2, exerciseCount: 1, firstDate: '2026-03-02', lastDate: '2026-03-04' })
+    expect(result.ok && result.plan.clashDates).toEqual([])
+  })
+
+  it('merges two spellings resolved to one exercise into one workout exercise, sets in file order', () => {
+    const file = checked(
+      csv(
+        'date,exercise,weight,reps',
+        '2026-03-02,Triceps Pushdowns,40,12',
+        '2026-03-02,Curl,30,10',
+        '2026-03-02,Triceps Push downs,45,10',
+        '2026-03-02,Triceps Pushdowns,50,8',
+      ),
+    )
+
+    const result = planWorkoutImport(
+      file,
+      { 'Triceps Pushdowns': exercise('pushdown-id'), 'Triceps Push downs': exercise('pushdown-id'), Curl: exercise('curl-id') },
+      [],
+    )
+
+    expect(result.ok && result.plan.workouts[0]?.exercises).toEqual([
+      {
+        exerciseId: 'pushdown-id',
+        sets: [
+          { setNumber: 1, weightLb: 40, reps: 12, rpe: null, isWarmup: false },
+          { setNumber: 2, weightLb: 45, reps: 10, rpe: null, isWarmup: false },
+          { setNumber: 3, weightLb: 50, reps: 8, rpe: null, isWarmup: false },
+        ],
+      },
+      { exerciseId: 'curl-id', sets: [{ setNumber: 1, weightLb: 30, reps: 10, rpe: null, isWarmup: false }] },
+    ])
+    expect(result.ok && result.plan.summary.exerciseCount).toBe(2)
+  })
+
   describe('clash dates', () => {
     const file = checked(
       csv('date,exercise,weight,reps', '2026-03-09,Squat,100,5', '2026-03-02,Squat,100,5', '2026-03-05,Squat,100,5', '2026-03-02,Squat,110,5'),
@@ -351,35 +397,73 @@ describe('Plan workout import', () => {
 })
 
 describe('Match import names', () => {
+  const exercise = (id: string, name: string, archivedAt: string | null = null) => ({ id, name, primaryMuscles: [], archivedAt })
   const library = [
-    { id: 'bench-id', name: 'Barbell Bench Press - Medium Grip', primaryMuscles: ['chest'], archivedAt: null },
-    { id: 'pushdown-id', name: 'Triceps Pushdown', primaryMuscles: ['triceps'], archivedAt: null },
-    { id: 'old-curl-id', name: 'My Curl', primaryMuscles: ['biceps'], archivedAt: '2026-01-01T00:00:00.000Z' },
+    exercise('bench-id', 'Barbell Bench Press - Medium Grip'),
+    exercise('incline-db-id', 'Incline Dumbbell Press'),
+    exercise('pushdown-id', 'Triceps Pushdown'),
+    exercise('db-shoulder-id', 'Dumbbell Shoulder Press'),
+    exercise('bb-shoulder-id', 'Barbell Shoulder Press'),
+    exercise('ohp-id', 'Standing Military Press'),
+    exercise('pull-up-id', 'Pullups'),
+    exercise('leg-press-id', 'Leg Press'),
+    exercise('curl-id', 'Dumbbell Bicep Curl'),
+    exercise('old-curl-id', 'My Curl', '2026-01-01T00:00:00.000Z'),
   ]
+  const match = (name: string, exercises = library) => matchImportNames([{ name, setCount: 1 }], exercises)[0]?.match
 
-  it('matches names that equal a library name ignoring case, spacing and punctuation; others have no match', () => {
-    const names = [
-      { name: 'barbell bench press medium grip', setCount: 3 },
-      { name: 'TRICEPS  push-down', setCount: 2 },
-      { name: 'Triceps Pushdowns', setCount: 1 },
-      { name: 'my curl', setCount: 4 }, // archived: never matched
-    ]
-
-    expect(matchImportNames(names, library)).toEqual([
-      { name: 'barbell bench press medium grip', match: { kind: 'exact', exerciseId: 'bench-id' } },
-      { name: 'TRICEPS  push-down', match: { kind: 'exact', exerciseId: 'pushdown-id' } },
-      { name: 'Triceps Pushdowns', match: { kind: 'none' } },
-      { name: 'my curl', match: { kind: 'none' } },
-    ])
+  it('matches names equal to a library name ignoring case, spacing and punctuation', () => {
+    expect(match('barbell bench press medium grip')).toEqual({ kind: 'exact', exerciseId: 'bench-id' })
+    expect(match('TRICEPS  push-down')).toEqual({ kind: 'exact', exerciseId: 'pushdown-id' })
   })
 
-  it('picks the same exercise whatever order the library comes in when two names are equal', () => {
-    const twins = [
-      { id: 'b', name: 'Leg Press', primaryMuscles: [], archivedAt: null },
-      { id: 'a', name: 'leg press', primaryMuscles: [], archivedAt: null },
-    ]
-    const names = [{ name: 'Leg Press', setCount: 1 }]
+  it('suggests through plurals and split words: two spellings of one exercise get the same suggestion', () => {
+    expect(match('Triceps Pushdowns')).toEqual({ kind: 'suggested', exerciseId: 'pushdown-id' })
+    expect(match('Triceps Push downs')).toEqual({ kind: 'suggested', exerciseId: 'pushdown-id' })
+    expect(match('Leg Presses')).toEqual({ kind: 'suggested', exerciseId: 'leg-press-id' })
+  })
 
-    expect(matchImportNames(names, twins)).toEqual(matchImportNames(names, [...twins].reverse()))
+  it('expands shorthand and common misspellings', () => {
+    expect(match('Dumbell Shoulder Press')).toEqual({ kind: 'suggested', exerciseId: 'db-shoulder-id' })
+    expect(match('DB Shoulder Press')).toEqual({ kind: 'suggested', exerciseId: 'db-shoulder-id' })
+    expect(match('BB shoulder press')).toEqual({ kind: 'suggested', exerciseId: 'bb-shoulder-id' })
+    expect(match('Incline DB press')).toEqual({ kind: 'suggested', exerciseId: 'incline-db-id' })
+    expect(match('Pull-ups')).toEqual({ kind: 'exact', exerciseId: 'pull-up-id' })
+    expect(match('Pull ups')).toEqual({ kind: 'exact', exerciseId: 'pull-up-id' })
+  })
+
+  it('breaks a tie towards barbell when the name names no equipment, but never suggests on that alone', () => {
+    const squats = [exercise('goblet-id', 'Goblet Squat'), exercise('bb-squat-id', 'Barbell Squat'), exercise('db-squat-id', 'Dumbbell Squat')]
+
+    expect(match('Squats', squats)).toEqual({ kind: 'suggested', exerciseId: 'bb-squat-id' })
+    expect(match('DB squat', squats)).toEqual({ kind: 'suggested', exerciseId: 'db-squat-id' })
+    expect(match('Dips', squats)).toEqual({ kind: 'none' })
+  })
+
+  it("offers the user's custom exercises alongside built-ins, ranked the same way", () => {
+    const withCustom = [...library, { ...exercise('custom-id', 'Cable Pushdown Rope'), ownerId: 'user-1' }]
+
+    expect(match('rope pushdowns', withCustom)).toEqual({ kind: 'suggested', exerciseId: 'custom-id' })
+    expect(match('cable pushdown rope', withCustom)).toEqual({ kind: 'exact', exerciseId: 'custom-id' })
+  })
+
+  it('never offers an archived exercise', () => {
+    expect(match('my curl')).toEqual({ kind: 'suggested', exerciseId: 'curl-id' })
+    expect(match('my curl', [exercise('old-curl-id', 'My Curl', '2026-01-01T00:00:00.000Z')])).toEqual({ kind: 'none' })
+  })
+
+  it('suggests nothing when no exercise shares a word', () => {
+    expect(match('Farmer carry')).toEqual({ kind: 'none' })
+    expect(match('with the machine')).toEqual({ kind: 'none' })
+  })
+
+  it('gives the same answer whatever order the names and the library come in', () => {
+    const names = ['Triceps Push downs', 'DB Shoulder Press', 'press', 'Leg Press', 'Farmer carry'].map((name) => ({ name, setCount: 1 }))
+    const twins = [...library, exercise('b', 'Leg Press'), exercise('a', 'leg press')]
+
+    const forward = matchImportNames(names, twins)
+    const reversed = matchImportNames([...names].reverse(), [...twins].reverse())
+    expect([...reversed].reverse()).toEqual(forward)
+    expect(forward.find((item) => item.name === 'Leg Press')?.match).toEqual({ kind: 'exact', exerciseId: 'a' })
   })
 })
