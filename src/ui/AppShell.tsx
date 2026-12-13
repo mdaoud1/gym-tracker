@@ -15,6 +15,7 @@ import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { isStandalone } from './standalone.ts'
+import type { ExistingWorkoutDates } from './ImportScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
@@ -82,10 +83,16 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const bodyWeights = useBodyWeights(bodyWeightRepository)
   // The import's clash warning compares planned dates with the local start dates of finished workouts.
   const historySummaries = history.status === 'ready' ? history.summaries : null
-  const existingWorkoutDates = useMemo(
+  const existingDates = useMemo(
     () => historySummaries?.map((summary) => localDate(new Date(summary.startedAt))) ?? null,
     [historySummaries],
   )
+  const existingWorkoutDates: ExistingWorkoutDates =
+    history.status === 'error'
+      ? { status: 'error', retry: history.retry }
+      : existingDates === null
+        ? { status: 'loading' }
+        : { status: 'ready', dates: existingDates }
   useKeepFocusedFieldVisible()
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.

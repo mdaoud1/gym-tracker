@@ -96,6 +96,7 @@ export type {
   ImportFileFailure,
   ImportMatch,
   ImportName,
+  ImportLibraryExercise,
   ImportNameMatch,
   ImportPlan,
   ImportResolution,
@@ -112,4 +113,4 @@ export type {
   ReadWorkoutImportOptions,
   ReadWorkoutImportResult,
 } from './workoutImport.ts'
-export { MAX_IMPORT_SETS, matchImportNames, planWorkoutImport, readWorkoutImport } from './workoutImport.ts'
+export { MAX_IMPORT_SETS, matchImportNames, planWorkoutImport, readWorkoutImport, resolveImportNames } from './workoutImport.ts'

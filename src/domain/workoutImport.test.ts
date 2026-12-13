@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_IMPORT_SETS, matchImportNames, planWorkoutImport, readWorkoutImport, type CheckedImport } from './index.ts'
+import {
+  MAX_IMPORT_SETS,
+  matchImportNames,
+  planWorkoutImport,
+  readWorkoutImport,
+  resolveImportNames,
+  type CheckedImport,
+} from './index.ts'
 
 const TODAY = '2026-06-15'
 const LB = { unit: 'lb', today: TODAY } as const
@@ -75,6 +82,8 @@ describe('Read workout import', () => {
         '2026-03-02,Squat,100,5,7.3,', // 14
         '2026-03-02,Squat,100,5,,no', // 15
         '2026-06-15,Squat,0,1,10,YES', // 16: valid: today, bodyweight, RPE 10
+        '2026-03-02,Squat,135.125,5,,', // 17: more decimals than the logger takes
+        '2026-03-02,Squat,9999.99,5,,', // 18: valid: the heaviest a set can be
       ),
       LB,
     )
@@ -94,8 +103,12 @@ describe('Read workout import', () => {
       { line: 13, reason: 'bad-rpe' },
       { line: 14, reason: 'bad-rpe' },
       { line: 15, reason: 'bad-warmup' },
+      { line: 17, reason: 'weight-too-precise' },
     ])
-    expect(result.ok && result.checked.rows.map((row) => [row.line, row.isWarmup])).toEqual([[16, true]])
+    expect(result.ok && result.checked.rows.map((row) => [row.line, row.isWarmup])).toEqual([
+      [16, true],
+      [18, false],
+    ])
   })
 
   it('lists distinct names with their valid set counts in first-appearance order; blank lines keep line numbers', () => {
@@ -182,7 +195,7 @@ describe('Read workout import: kg files', () => {
   }
 
   it('converts kg to lb once, rounded to 0.01', () => {
-    expect(weights(KG, '100', '0', '2.5', '22.5', '142.5').lb).toEqual([220.46, 0, 5.51, 49.6, 314.16])
+    expect(weights(KG, '100', '0', '2.5', '22.5', '142.5', '20.125').lb).toEqual([220.46, 0, 5.51, 49.6, 314.16, 44.37])
   })
 
   it('leaves lb files exactly as written', () => {
@@ -397,7 +410,8 @@ describe('Plan workout import', () => {
 })
 
 describe('Match import names', () => {
-  const exercise = (id: string, name: string, archivedAt: string | null = null) => ({ id, name, primaryMuscles: [], archivedAt })
+  const exercise = (id: string, name: string, archivedAt: string | null = null) => ({ id, name, primaryMuscles: [], archivedAt, isBuiltIn: true })
+  const custom = (id: string, name: string) => ({ ...exercise(id, name), isBuiltIn: false })
   const library = [
     exercise('bench-id', 'Barbell Bench Press - Medium Grip'),
     exercise('incline-db-id', 'Incline Dumbbell Press'),
@@ -441,15 +455,24 @@ describe('Match import names', () => {
   })
 
   it("offers the user's custom exercises alongside built-ins, ranked the same way", () => {
-    const withCustom = [...library, { ...exercise('custom-id', 'Cable Pushdown Rope'), ownerId: 'user-1' }]
+    const withCustom = [...library, custom('custom-id', 'Cable Pushdown Rope')]
 
     expect(match('rope pushdowns', withCustom)).toEqual({ kind: 'suggested', exerciseId: 'custom-id' })
     expect(match('cable pushdown rope', withCustom)).toEqual({ kind: 'exact', exerciseId: 'custom-id' })
   })
 
+  it("prefers the user's own exercise over a built-in that ties with it", () => {
+    const twins = [exercise('built-in-id', 'Leg Press'), custom('mine-id', 'leg press')]
+    const nearTwins = [exercise('built-in-id', 'Hack Squat Machine'), custom('mine-id', 'Hack Squat Belt')]
+
+    expect(match('Leg Press', twins)).toEqual({ kind: 'exact', exerciseId: 'mine-id' })
+    expect(match('Leg Press', [...twins].reverse())).toEqual({ kind: 'exact', exerciseId: 'mine-id' })
+    expect(match('hack squat', nearTwins)).toEqual({ kind: 'suggested', exerciseId: 'mine-id' })
+  })
+
   it('never offers an archived exercise', () => {
     expect(match('my curl')).toEqual({ kind: 'suggested', exerciseId: 'curl-id' })
-    expect(match('my curl', [exercise('old-curl-id', 'My Curl', '2026-01-01T00:00:00.000Z')])).toEqual({ kind: 'none' })
+    expect(match('my curl', [{ ...custom('old-curl-id', 'My Curl'), archivedAt: '2026-01-01T00:00:00.000Z' }])).toEqual({ kind: 'none' })
   })
 
   it('suggests nothing when no exercise shares a word', () => {
@@ -467,3 +490,29 @@ describe('Match import names', () => {
     expect(forward.find((item) => item.name === 'Leg Press')?.match).toEqual({ kind: 'exact', exerciseId: 'a' })
   })
 })
+
+describe('Resolve import names', () => {
+  const matches = [
+    { name: 'Squat', match: { kind: 'exact', exerciseId: 'squat-id' } },
+    { name: 'DB press', match: { kind: 'suggested', exerciseId: 'press-id' } },
+    { name: 'Farmer carry', match: { kind: 'none' } },
+  ] as const
+
+  it('resolves exact matches by themselves; suggestions and unmatched names stay open until chosen', () => {
+    expect(resolveImportNames(matches, {})).toEqual({
+      resolutions: { Squat: { kind: 'exercise', exerciseId: 'squat-id' } },
+      unresolvedNames: ['DB press', 'Farmer carry'],
+    })
+  })
+
+  it("a user's choice wins, over an exact match too, and skip counts as resolved", () => {
+    const choices = {
+      Squat: { kind: 'exercise', exerciseId: 'front-squat-id' },
+      'DB press': { kind: 'exercise', exerciseId: 'press-id' },
+      'Farmer carry': { kind: 'skip' },
+    } as const
+
+    expect(resolveImportNames(matches, choices)).toEqual({ resolutions: choices, unresolvedNames: [] })
+  })
+})
+

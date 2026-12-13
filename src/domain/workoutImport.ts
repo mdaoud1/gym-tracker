@@ -4,7 +4,7 @@
 // Pure and clock-free: the caller passes today's local date.
 
 import { byName } from './positions.ts'
-import { MAX_WEIGHT_LB, MIN_WEIGHT_LB } from './setInput.ts'
+import { MIN_WEIGHT_LB, validateSetInput } from './setInput.ts'
 import type { SearchableExercise } from './types.ts'
 
 export type ImportUnit = 'lb' | 'kg'
@@ -38,6 +38,7 @@ export type ImportRowProblem =
   | 'bad-weight'
   | 'negative-weight'
   | 'weight-too-heavy'
+  | 'weight-too-precise'
   | 'bad-reps'
   | 'bad-rpe'
   | 'bad-warmup'
@@ -201,18 +202,23 @@ function checkRow(
 
   const weight = parseNumber(cell('weight'))
   if (weight === null) return { line, reason: 'bad-weight' }
-  // Converted before the checks, so the maximum applies in pounds.
+  // Converted before the checks, so the maximum applies in pounds (and kg needs no decimal limit).
   const weightLb = options.unit === 'kg' ? kgToLb(weight) : weight
-  if (weightLb < MIN_WEIGHT_LB) return { line, reason: 'negative-weight' }
-  if (weightLb > MAX_WEIGHT_LB) return { line, reason: 'weight-too-heavy' }
 
   const reps = parseNumber(cell('reps'))
-  if (reps === null || !Number.isInteger(reps) || reps < 1) return { line, reason: 'bad-reps' }
-
-  // RPE follows the logger's rule: empty, or 1–10 in 0.5 steps.
+  if (reps === null) return { line, reason: 'bad-reps' }
   const rpe = cell('rpe') === '' ? null : parseNumber(cell('rpe'))
-  if (cell('rpe') !== '' && (rpe === null || rpe < 1 || rpe > 10 || !Number.isInteger(rpe * 2))) {
-    return { line, reason: 'bad-rpe' }
+  if (rpe === null && cell('rpe') !== '') return { line, reason: 'bad-rpe' }
+
+  // The logger's own rules, so an imported set is exactly as valid as a logged one.
+  const validation = validateSetInput({ weightLb, reps, rpe, isWarmup: false })
+  if (!validation.ok) {
+    const failure = validation.failures[0]
+    if (failure?.field === 'weight') {
+      if (failure.reason === 'tooManyDecimals') return { line, reason: 'weight-too-precise' }
+      return { line, reason: weightLb < MIN_WEIGHT_LB ? 'negative-weight' : 'weight-too-heavy' }
+    }
+    return { line, reason: failure?.field === 'rpe' ? 'bad-rpe' : 'bad-reps' }
   }
 
   const warmup = cell('warmup').toLowerCase()
@@ -384,20 +390,26 @@ export type ImportMatch =
 
 export type ImportNameMatch = { name: string; match: ImportMatch }
 
+/** A library exercise as the matcher sees it: searchable, and whether it is built-in or the user's own. */
+export type ImportLibraryExercise = SearchableExercise & { isBuiltIn: boolean }
+
 /**
  * Suggests a library exercise for each distinct name. Only active exercises are offered (built-in and
  * the user's own; archived never). Exact matches win; otherwise names are compared as words after
  * normalising: lowercase, punctuation and extra spaces removed, plurals made singular and common
  * shorthand expanded (DB → dumbbell, BB → barbell, OHP → overhead press, …). The suggestion shares the
  * most words with the name. Ties go to a barbell exercise when the name names no equipment ("Squat" →
- * Barbell Squat), then to the exercise with fewer other words, then by name and id, so input order
- * never matters.
+ * Barbell Squat), then to the exercise with fewer other words, then to the user's own exercise, then by
+ * name and id, so input order never matters. An exact tie between a custom and a built-in goes to the custom.
  */
 export function matchImportNames(
   names: readonly ImportName[],
-  exercises: readonly SearchableExercise[],
+  exercises: readonly ImportLibraryExercise[],
 ): ImportNameMatch[] {
-  const active = exercises.filter((exercise) => exercise.archivedAt === null).sort(byName)
+  // The user's own exercises come first, so they win a tie with a built-in of the same name.
+  const active = exercises
+    .filter((exercise) => exercise.archivedAt === null)
+    .sort((a, b) => Number(a.isBuiltIn) - Number(b.isBuiltIn) || byName(a, b))
   const byKey = new Map<string, string>()
   for (const exercise of active) {
     const key = exactKey(exercise.name)
@@ -504,4 +516,24 @@ function bestCandidate(
     }
   }
   return best?.id ?? null
+}
+
+/**
+ * Resolves every name, or reports the ones still open. A user's choice (an exercise, or skip) wins; else
+ * an exact match resolves the name by itself. A suggestion counts only once the user confirms it (as a
+ * choice), so nothing is imported on a guess.
+ */
+export function resolveImportNames(
+  matches: readonly ImportNameMatch[],
+  choices: ImportResolutions,
+): { resolutions: ImportResolutions; unresolvedNames: string[] } {
+  const resolutions: Record<string, ImportResolution> = {}
+  const unresolvedNames: string[] = []
+  for (const { name, match } of matches) {
+    const choice = Object.hasOwn(choices, name) ? choices[name] : undefined
+    if (choice) resolutions[name] = choice
+    else if (match.kind === 'exact') resolutions[name] = { kind: 'exercise', exerciseId: match.exerciseId }
+    else unresolvedNames.push(name)
+  }
+  return { resolutions, unresolvedNames }
 }

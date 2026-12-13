@@ -309,6 +309,20 @@ describe('ImportRepository', () => {
     expect(bExported.rows.imports.map((record) => record.id)).not.toContain(importId)
   })
 
+  it('finished workouts and their summaries page past the row limit without dropping or repeating any', async () => {
+    await importOrThrow(
+      plan(['2026-01-11', '2026-01-12', '2026-01-13', '2026-01-14', '2026-01-15'].flatMap((date) => oneSet(date, builtInId).workouts)),
+      null,
+    )
+    const paged = createSupabaseWorkoutRepository(a.client, { pageSize: 2 })
+
+    const [refs, pagedRefs] = await Promise.all([aWorkouts.listFinished(), paged.listFinished()])
+    const [summaries, pagedSummaries] = await Promise.all([aWorkouts.listFinishedSummaries(), paged.listFinishedSummaries()])
+    expect(pagedRefs.length).toBeGreaterThan(4)
+    expect(pagedRefs).toEqual(refs)
+    expect(pagedSummaries).toEqual(summaries)
+  })
+
   it('undo of an id that is not a UUID finds nothing', async () => {
     expect(await aImports.undo('not-a-uuid')).toEqual({ ok: false, error: 'not-found' })
   })

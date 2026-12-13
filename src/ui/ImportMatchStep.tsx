@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Exercise } from '../data/index.ts'
-import type { ImportName, ImportNameMatch, ImportResolution } from '../domain/index.ts'
+import { resolveImportNames, type ImportName, type ImportNameMatch } from '../domain/index.ts'
 import { blankInput, ExerciseFormScreen } from './ExerciseFormScreen.tsx'
 import { ExercisePickerScreen } from './ExercisePickerScreen.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
@@ -11,15 +11,6 @@ export type ImportChoice =
   | { kind: 'skip' }
 
 export type ImportChoices = Readonly<Record<string, ImportChoice>>
-
-/** A name's resolution: the user's choice, else an exact match; a suggestion counts only once confirmed. */
-export function resolutionFor(name: string, match: ImportNameMatch['match'], choices: ImportChoices): ImportResolution | null {
-  const choice = choices[name]
-  if (choice?.kind === 'skip') return { kind: 'skip' }
-  if (choice) return { kind: 'exercise', exerciseId: choice.exerciseId }
-  if (match.kind === 'exact') return { kind: 'exercise', exerciseId: match.exerciseId }
-  return null
-}
 
 const overlay =
   'fixed inset-0 overflow-x-hidden overflow-y-auto overscroll-contain bg-zinc-950 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-zinc-100'
@@ -48,7 +39,7 @@ export function ImportMatchStep({
   const [customName, setCustomName] = useState<string | null>(null)
   const setCounts = new Map(names.map((item) => [item.name, item.setCount]))
   const exerciseName = (id: string) => library.exercises.find((exercise) => exercise.id === id)?.name ?? 'Unknown exercise'
-  const unresolved = matches.filter(({ name, match }) => resolutionFor(name, match, choices) === null).length
+  const unresolved = resolveImportNames(matches, choices).unresolvedNames.length
 
   function pick(exercise: Exercise | undefined, how: 'chosen' | 'new') {
     if (picking === null || !exercise) return

@@ -4,15 +4,15 @@ import {
   matchImportNames,
   planWorkoutImport,
   readWorkoutImport,
+  resolveImportNames,
   type BadImportRow,
   type ImportFileFailure,
-  type ImportResolution,
   type ImportRowProblem,
 } from '../domain/index.ts'
 import { calendarDayUtc } from './calendarDay.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
 import { LoadError } from './LoadError.tsx'
-import { ImportMatchStep, resolutionFor, type ImportChoices } from './ImportMatchStep.tsx'
+import { ImportMatchStep, type ImportChoices } from './ImportMatchStep.tsx'
 import aiPrompt from './importAssets/ai-prompt.txt?raw'
 import exampleCsv from './importAssets/example-workouts.csv?raw'
 import { Loading } from './Loading.tsx'
@@ -20,15 +20,17 @@ import { saveFile } from './saveFile.ts'
 import { shortDate } from './shortDate.ts'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 
+export type ExistingWorkoutDates =
+  | { status: 'loading' }
+  | { status: 'error'; retry: () => void }
+  | { status: 'ready'; dates: readonly string[] }
+
 /** What the import screen needs from the app. */
 export type ImportDeps = {
   repository: ImportRepository
   library: ExerciseLibrary
-  /**
-   * Local `YYYY-MM-DD` dates of the user's finished workouts, for the clash warning; null while they
-   * load (no warning is shown then).
-   */
-  existingWorkoutDates: readonly string[] | null
+  /** Local `YYYY-MM-DD` dates of the user's finished workouts, for the clash warning. */
+  existingWorkoutDates: ExistingWorkoutDates
   /** Workouts were imported or undone: lists that include finished workouts reload. */
   onWorkoutsChanged: () => void
   onOpenHistory: () => void
@@ -41,6 +43,7 @@ const problemText: Record<ImportRowProblem, string> = {
   'bad-weight': 'weight is not a number',
   'negative-weight': 'weight is negative',
   'weight-too-heavy': 'weight is too heavy',
+  'weight-too-precise': 'weight has more than 2 decimals',
   'bad-reps': 'reps is not a whole number of 1 or more',
   'bad-rpe': 'RPE is not 1–10 in steps of 0.5',
   'bad-warmup': 'warmup is not "yes" or empty',
@@ -122,20 +125,17 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
   const [choices, setChoices] = useState<ImportChoices>({})
   const resolutions = useMemo(() => {
     if (!matches) return null
-    const resolved: Record<string, ImportResolution> = {}
-    for (const { name, match } of matches) {
-      const resolution = resolutionFor(name, match, choices)
-      if (resolution === null) return null
-      resolved[name] = resolution
-    }
-    return resolved
+    const resolved = resolveImportNames(matches, choices)
+    return resolved.unresolvedNames.length === 0 ? resolved.resolutions : null
   }, [matches, choices])
 
+  // The clash warning needs the dates of existing workouts; Import waits until they are known.
+  const existingDates = deps.existingWorkoutDates.status === 'ready' ? deps.existingWorkoutDates.dates : null
   const plan = useMemo(() => {
     if (!checked || !resolutions) return null
-    const result = planWorkoutImport(checked, resolutions, deps.existingWorkoutDates ?? [])
+    const result = planWorkoutImport(checked, resolutions, existingDates ?? [])
     return result.ok ? result.plan : null
-  }, [checked, resolutions, deps.existingWorkoutDates])
+  }, [checked, resolutions, existingDates])
 
   const pastImports = usePastImports(deps.repository)
 
@@ -350,6 +350,10 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
                 </ul>
               </div>
             )}
+            {deps.existingWorkoutDates.status === 'loading' && <Loading what="your workouts to check for clashing dates" />}
+            {deps.existingWorkoutDates.status === 'error' && (
+              <LoadError what="your workouts to check for clashing dates" retry={deps.existingWorkoutDates.retry} />
+            )}
             {save.status === 'failed' && (
               <p role="alert" className="text-sm text-red-400">
                 {importErrorText[save.error]}
@@ -358,7 +362,7 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
             <button
               type="button"
               onClick={handleImport}
-              disabled={save.status === 'saving'}
+              disabled={save.status === 'saving' || existingDates === null}
               className={`${button} bg-emerald-500 text-zinc-950`}
             >
               {save.status === 'saving' ? 'Importing…' : save.status === 'failed' ? 'Retry import' : 'Import'}
