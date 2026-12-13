@@ -112,4 +112,4 @@ export type {
   ReadWorkoutImportOptions,
   ReadWorkoutImportResult,
 } from './workoutImport.ts'
-export { matchImportNames, planWorkoutImport, readWorkoutImport } from './workoutImport.ts'
+export { MAX_IMPORT_SETS, matchImportNames, planWorkoutImport, readWorkoutImport } from './workoutImport.ts'

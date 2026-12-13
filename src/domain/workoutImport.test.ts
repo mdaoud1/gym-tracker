@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchImportNames, planWorkoutImport, readWorkoutImport, type CheckedImport } from './index.ts'
+import { MAX_IMPORT_SETS, matchImportNames, planWorkoutImport, readWorkoutImport, type CheckedImport } from './index.ts'
 
 const TODAY = '2026-06-15'
 const LB = { unit: 'lb', today: TODAY } as const
@@ -109,6 +109,107 @@ describe('Read workout import', () => {
       { name: 'Bench', setCount: 1 },
     ])
     expect(result.ok && result.checked.badRows).toEqual([{ line: 5, reason: 'bad-weight' }])
+  })
+})
+
+describe('Read workout import: CSV as spreadsheets and AI chats write it', () => {
+  const rowsOf = (text: string) => {
+    const result = readWorkoutImport(text, LB)
+    if (!result.ok) throw new Error(`did not read: ${result.failure.kind}`)
+    return result.checked.rows.map((row) => [row.line, row.exercise, row.weightLb, row.notes])
+  }
+
+  it('reads quoted fields holding commas, doubled quotes and line breaks; later line numbers still match the file', () => {
+    const text = csv(
+      'date,exercise,weight,reps,notes',
+      '2026-03-02,"Bench Press, Incline",100,8,"too light, first time"',
+      '2026-03-02,Squat,200,5,"said ""easy"""',
+      '2026-03-02,Row,90,10,"line one',
+      'line two"',
+      '2026-03-02,Curl,x,10,', // line 6: bad weight, after the two-line record
+      '"2026-03-03","Dip","0","8",""',
+    )
+
+    expect(rowsOf(text)).toEqual([
+      [2, 'Bench Press, Incline', 100, 'too light, first time'],
+      [3, 'Squat', 200, 'said "easy"'],
+      [4, 'Row', 90, 'line one\nline two'],
+      [7, 'Dip', 0, null],
+    ])
+    const result = readWorkoutImport(text, LB)
+    expect(result.ok && result.checked.badRows).toEqual([{ line: 6, reason: 'bad-weight' }])
+  })
+
+  it('accepts a leading BOM, CRLF line endings and blank lines', () => {
+    const text = '\uFEFFdate,exercise,weight,reps\r\n\r\n2026-03-02,Squat,100,5\r\n   \r\n2026-03-03,Bench,80,8\r\n\r\n'
+
+    expect(rowsOf(text)).toEqual([
+      [3, 'Squat', 100, null],
+      [5, 'Bench', 80, null],
+    ])
+  })
+
+  it('drops lines that are only a code fence, with or without a language', () => {
+    const text = csv('```csv', 'date,exercise,weight,reps', '2026-03-02,Squat,100,5', '```', '~~~', '``` ')
+
+    expect(rowsOf(text)).toEqual([[3, 'Squat', 100, null]])
+  })
+
+  it('keeps a fence inside a quoted note', () => {
+    expect(rowsOf(csv('date,exercise,weight,reps,notes', '2026-03-02,Squat,100,5,"```"'))).toEqual([[2, 'Squat', 100, '```']])
+  })
+
+  it('ignores unknown columns, with a warning naming them', () => {
+    const result = readWorkoutImport(csv('date,Set,exercise,weight,reps,Tempo,', '2026-03-02,1,Squat,100,5,3-1-1,'), LB)
+
+    expect(result.ok && result.checked.warnings).toEqual([{ kind: 'ignored-columns', columns: ['Set', 'Tempo'] }])
+    expect(result.ok && result.checked.rows.map((row) => row.exercise)).toEqual(['Squat'])
+  })
+
+  it('warns about nothing when every column is known', () => {
+    const result = readWorkoutImport(csv('date,exercise,weight,reps,rpe,warmup,notes', '2026-03-02,Squat,100,5,,,'), LB)
+
+    expect(result.ok && result.checked.warnings).toEqual([])
+  })
+})
+
+describe('Read workout import: file-level failures', () => {
+  it('fails empty input, whitespace and a lone code fence', () => {
+    for (const text of ['', '  \n\r\n', '```\n```\n']) {
+      expect(readWorkoutImport(text, LB)).toEqual({ ok: false, failure: { kind: 'empty' } })
+    }
+  })
+
+  it('fails a file whose first line names none of the required columns', () => {
+    expect(readWorkoutImport(csv('2026-03-02,Squat,100,5', '2026-03-03,Squat,100,5'), LB)).toEqual({
+      ok: false,
+      failure: { kind: 'no-header' },
+    })
+  })
+
+  it('fails when no valid rows are left, listing the bad ones', () => {
+    expect(readWorkoutImport(csv('date,exercise,weight,reps', '2026-03-02,Squat,heavy,5', '2099-01-01,Squat,100,5'), LB)).toEqual({
+      ok: false,
+      failure: {
+        kind: 'no-valid-rows',
+        badRows: [
+          { line: 2, reason: 'bad-weight' },
+          { line: 3, reason: 'future-date' },
+        ],
+      },
+    })
+    expect(readWorkoutImport(csv('date,exercise,weight,reps'), LB)).toEqual({ ok: false, failure: { kind: 'no-valid-rows', badRows: [] } })
+  })
+
+  it(`takes up to ${MAX_IMPORT_SETS} valid sets and refuses more`, () => {
+    const file = (sets: number) => csv('date,exercise,weight,reps', ...Array.from({ length: sets }, () => '2026-03-02,Squat,100,5'), '2026-03-02,Squat,x,5')
+
+    const atLimit = readWorkoutImport(file(MAX_IMPORT_SETS), LB)
+    expect(atLimit.ok && atLimit.checked.rows.length).toBe(MAX_IMPORT_SETS)
+    expect(readWorkoutImport(file(MAX_IMPORT_SETS + 1), LB)).toEqual({
+      ok: false,
+      failure: { kind: 'too-many-sets', setCount: MAX_IMPORT_SETS + 1, limit: MAX_IMPORT_SETS },
+    })
   })
 })
 

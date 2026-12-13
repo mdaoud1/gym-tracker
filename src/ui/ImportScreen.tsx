@@ -4,6 +4,7 @@ import {
   matchImportNames,
   planWorkoutImport,
   readWorkoutImport,
+  type BadImportRow,
   type ImportFileFailure,
   type ImportResolution,
   type ImportRowProblem,
@@ -45,8 +46,16 @@ function fileFailureText(failure: ImportFileFailure): string {
   switch (failure.kind) {
     case 'empty':
       return 'Nothing to read yet.'
+    case 'no-header':
+      return 'The first line must name the columns: date, exercise, weight, reps (and optionally rpe, warmup, notes). Add that header line and try again.'
     case 'missing-columns':
       return `The header row is missing: ${failure.columns.join(', ')}. The first line must name the columns (date, exercise, weight, reps, and optionally rpe, warmup, notes).`
+    case 'no-valid-rows':
+      return failure.badRows.length === 0
+        ? 'The file has a header but no set rows.'
+        : 'No valid rows left to import. Fix the rows below and try again.'
+    case 'too-many-sets':
+      return `This file has ${failure.setCount.toLocaleString()} sets; one import takes up to ${failure.limit.toLocaleString()}. Split it into smaller files (for example by year) and import each.`
   }
 }
 
@@ -88,6 +97,9 @@ type SaveState =
  */
 export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () => void }) {
   const [text, setText] = useState('')
+  // The chosen file's name; null when the CSV was pasted (or the text was edited after choosing).
+  const [sourceName, setSourceName] = useState<string | null>(null)
+  const [fileError, setFileError] = useState(false)
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
   const { library } = deps
 
@@ -115,18 +127,36 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
 
   const pastImports = usePastImports(deps.repository)
 
+  function changeText(next: string, chosenFile: string | null) {
+    setText(next)
+    setSourceName(chosenFile)
+    setFileError(false)
+    if (save.status !== 'saving') setSave({ status: 'idle' })
+  }
+
+  async function chooseFile(file: File | undefined) {
+    if (!file) return
+    try {
+      // Read on the device; the file itself is never uploaded.
+      changeText(await file.text(), file.name)
+    } catch {
+      setFileError(true)
+    }
+  }
+
   async function handleImport() {
     if (!plan) return
     setSave({ status: 'saving' })
     try {
       const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      const result = await deps.repository.importWorkouts(plan, null, timeZone)
+      const result = await deps.repository.importWorkouts(plan, sourceName, timeZone)
       if (!result.ok) {
         setSave({ status: 'failed', error: result.error })
         return
       }
       setSave({ status: 'done', workoutCount: result.workoutCount, setCount: result.setCount })
       setText('')
+      setSourceName(null)
       deps.onWorkoutsChanged()
       pastImports.reload()
     } catch {
@@ -161,20 +191,36 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
         <section className="flex flex-col gap-2">
           <h2 className={heading}>Add CSV</h2>
           <p className="text-sm text-zinc-400">
-            Paste a CSV with one row per set: <code className="text-zinc-300">date,exercise,weight,reps,rpe,warmup,notes</code>.
+            A CSV with one row per set: <code className="text-zinc-300">date,exercise,weight,reps,rpe,warmup,notes</code>.
             Weights in pounds.
           </p>
+          <label className={`${button} flex cursor-pointer items-center justify-center self-start bg-zinc-800 text-zinc-100`}>
+            Choose file
+            <input
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              className="sr-only"
+              onChange={(event) => {
+                void chooseFile(event.target.files?.[0])
+                // Choosing the same file again still fires a change.
+                event.target.value = ''
+              }}
+            />
+          </label>
+          {sourceName && <p className="text-sm text-zinc-300">Read {sourceName}. You can still edit the text below.</p>}
+          {fileError && (
+            <p role="alert" className="text-sm text-red-400">
+              Couldn't read that file. Choose a .csv or text file, or paste the text instead.
+            </p>
+          )}
           <textarea
             value={text}
-            onChange={(event) => {
-              setText(event.target.value)
-              if (save.status !== 'saving') setSave({ status: 'idle' })
-            }}
+            onChange={(event) => changeText(event.target.value, null)}
             rows={8}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            placeholder={'date,exercise,weight,reps\n2026-03-02,Barbell Squat,225,5'}
+            placeholder={'Or paste here:\ndate,exercise,weight,reps\n2026-03-02,Barbell Squat,225,5'}
             aria-label="CSV text"
             className="rounded-lg bg-zinc-900 p-3 font-mono text-base text-zinc-100 placeholder:text-zinc-600"
           />
@@ -183,27 +229,24 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
         {read && (
           <section className="flex flex-col gap-2">
             <h2 className={heading}>Check</h2>
-            {!read.ok ? (
+            {!read.ok && (
               <p role="alert" className="text-sm text-red-400">
                 {fileFailureText(read.failure)}
               </p>
-            ) : (
-              <>
-                <p className="text-sm text-zinc-300">
-                  {read.checked.rows.length} valid {read.checked.rows.length === 1 ? 'row' : 'rows'}
-                  {read.checked.badRows.length > 0 && `, ${read.checked.badRows.length} skipped`}.
-                </p>
-                {read.checked.badRows.length > 0 && (
-                  <ul className="flex flex-col gap-1 text-sm text-amber-400">
-                    {read.checked.badRows.map((row) => (
-                      <li key={row.line}>
-                        Line {row.line}: {problemText[row.reason]}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
             )}
+            {read.ok && (
+              <p className="text-sm text-zinc-300">
+                {plural(read.checked.rows.length, 'valid row', 'valid rows')}
+                {read.checked.badRows.length > 0 && `, ${read.checked.badRows.length} skipped`}.
+              </p>
+            )}
+            {read.ok &&
+              read.checked.warnings.map((warning) => (
+                <p key={warning.kind} className="text-sm text-amber-400">
+                  Ignored {warning.columns.length === 1 ? 'column' : 'columns'}: {warning.columns.join(', ')}.
+                </p>
+              ))}
+            <BadRowList badRows={read.ok ? read.checked.badRows : read.failure.kind === 'no-valid-rows' ? read.failure.badRows : []} />
           </section>
         )}
 
@@ -284,6 +327,19 @@ export function ImportScreen({ deps, onBack }: { deps: ImportDeps; onBack: () =>
         />
       </div>
     </div>
+  )
+}
+
+function BadRowList({ badRows }: { badRows: readonly BadImportRow[] }) {
+  if (badRows.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-1 text-sm text-amber-400">
+      {badRows.map((row) => (
+        <li key={row.line}>
+          Line {row.line}: {problemText[row.reason]}
+        </li>
+      ))}
+    </ul>
   )
 }
 

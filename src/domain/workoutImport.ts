@@ -58,23 +58,41 @@ export type CheckedImport = {
   names: ImportName[]
 }
 
-/** Why the whole file can't be read. */
-export type ImportFileFailure = { kind: 'empty' } | { kind: 'missing-columns'; columns: string[] }
+/**
+ * Why the whole file can't be imported. `no-header`: the first line names none of the required columns
+ * (likely data with the header left off). `no-valid-rows`: every row is bad (listed) or there are none.
+ * `too-many-sets`: more valid sets than one import takes.
+ */
+export type ImportFileFailure =
+  | { kind: 'empty' }
+  | { kind: 'no-header' }
+  | { kind: 'missing-columns'; columns: string[] }
+  | { kind: 'no-valid-rows'; badRows: BadImportRow[] }
+  | { kind: 'too-many-sets'; setCount: number; limit: number }
 
 export type ReadWorkoutImportResult = { ok: true; checked: CheckedImport } | { ok: false; failure: ImportFileFailure }
+
+/** The most valid sets one import takes; a bigger file should be split. */
+export const MAX_IMPORT_SETS = 5000
 
 const REQUIRED_COLUMNS = ['date', 'exercise', 'weight', 'reps'] as const
 const OPTIONAL_COLUMNS = ['rpe', 'warmup', 'notes'] as const
 type Column = (typeof REQUIRED_COLUMNS)[number] | (typeof OPTIONAL_COLUMNS)[number]
+const KNOWN_COLUMNS: readonly string[] = [...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS]
 
-/** Reads CSV text in the import format. Columns are found by header name, in any order. */
+/**
+ * Reads CSV text in the import format (RFC 4180: quoted fields may hold commas, doubled quotes and line
+ * breaks). Columns are found by header name, in any order; unknown columns are ignored with a warning.
+ * A leading BOM, CRLF line endings, blank lines and Markdown code-fence lines are accepted.
+ */
 export function readWorkoutImport(text: string, options: ReadWorkoutImportOptions): ReadWorkoutImportResult {
-  const lines = csvLines(text)
-  const header = lines[0]
+  const records = csvRecords(text)
+  const header = records[0]
   if (!header) return { ok: false, failure: { kind: 'empty' } }
 
   const names = header.cells.map((cell) => cell.trim().toLowerCase())
   const missing = REQUIRED_COLUMNS.filter((column) => !names.includes(column))
+  if (missing.length === REQUIRED_COLUMNS.length) return { ok: false, failure: { kind: 'no-header' } }
   if (missing.length > 0) return { ok: false, failure: { kind: 'missing-columns', columns: missing } }
 
   const columnIndex = new Map<Column, number>()
@@ -82,10 +100,14 @@ export function readWorkoutImport(text: string, options: ReadWorkoutImportOption
     const index = names.indexOf(column)
     if (index !== -1) columnIndex.set(column, index)
   }
+  const ignored = header.cells
+    .map((cell) => cell.trim())
+    .filter((cell) => cell !== '' && !KNOWN_COLUMNS.includes(cell.toLowerCase()))
+  const warnings: ImportWarning[] = ignored.length > 0 ? [{ kind: 'ignored-columns', columns: ignored }] : []
 
   const rows: ImportRow[] = []
   const badRows: BadImportRow[] = []
-  for (const { line, cells } of lines.slice(1)) {
+  for (const { line, cells } of records.slice(1)) {
     const cell = (column: Column) => {
       const index = columnIndex.get(column)
       return index === undefined ? '' : (cells[index] ?? '').trim()
@@ -95,16 +117,74 @@ export function readWorkoutImport(text: string, options: ReadWorkoutImportOption
     else rows.push(checked)
   }
 
-  return { ok: true, checked: { rows, badRows, warnings: [], names: distinctNames(rows) } }
+  if (rows.length === 0) return { ok: false, failure: { kind: 'no-valid-rows', badRows } }
+  if (rows.length > MAX_IMPORT_SETS) {
+    return { ok: false, failure: { kind: 'too-many-sets', setCount: rows.length, limit: MAX_IMPORT_SETS } }
+  }
+  return { ok: true, checked: { rows, badRows, warnings, names: distinctNames(rows) } }
 }
 
-/** The non-blank lines of the text, split into cells, with their 1-based line numbers. */
-function csvLines(text: string): { line: number; cells: string[] }[] {
-  return text
-    .split('\n')
-    .map((raw, index) => ({ line: index + 1, raw: raw.replace(/\r$/, '') }))
-    .filter(({ raw }) => raw.trim() !== '')
-    .map(({ line, raw }) => ({ line, cells: raw.split(',') }))
+type CsvRecord = { /** 1-based line the record starts on. */ line: number; cells: string[] }
+
+// A line that is only a Markdown code fence, e.g. ``` or ```csv (copied with a chat's code block).
+const FENCE = /^\s*(```|~~~)[\w+-]*\s*$/
+
+/**
+ * The text's records (RFC 4180), each with the line it starts on. Blank records and code-fence lines are
+ * dropped; a leading BOM is ignored; CRLF and LF both end a line. An unclosed quote runs to the end.
+ */
+function csvRecords(text: string): CsvRecord[] {
+  const input = text.replace(/^\uFEFF/, '')
+  const records: CsvRecord[] = []
+  let cells: string[] = []
+  let cell = ''
+  let quoted = false // inside a quoted field
+  let wasQuoted = false // the record has a quoted field (so it is never a fence line)
+  let line = 1
+  let recordLine = 1
+
+  const endRecord = () => {
+    cells.push(cell)
+    const blank = cells.every((value) => value.trim() === '')
+    const fence = !wasQuoted && cells.length === 1 && FENCE.test(cells[0] ?? '')
+    if (!blank && !fence) records.push({ line: recordLine, cells })
+    cells = []
+    cell = ''
+    wasQuoted = false
+  }
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i]
+    if (quoted) {
+      if (char === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"'
+          i++
+        } else quoted = false
+      } else {
+        if (char === '\n') line++
+        // A CRLF inside a quoted field is one line break.
+        if (char === '\r' && input[i + 1] === '\n') continue
+        cell += char
+      }
+    } else if (char === '"' && cell.trim() === '') {
+      quoted = true
+      wasQuoted = true
+      cell = ''
+    } else if (char === ',') {
+      cells.push(cell)
+      cell = ''
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && input[i + 1] === '\n') i++
+      endRecord()
+      line++
+      recordLine = line
+    } else {
+      cell += char
+    }
+  }
+  if (cell !== '' || cells.length > 0 || quoted) endRecord()
+  return records
 }
 
 function checkRow(
