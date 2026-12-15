@@ -49,6 +49,18 @@ export type WorkoutRow = {
   active_seconds: number
   rest_seconds: number
   notes: string | null
+  /** The import that created this workout; null for a logged workout. */
+  import_id: string | null
+}
+
+/** `imports` row: one CSV import. `source_name` null = pasted. */
+export type ImportTableRow = {
+  id: string
+  user_id: string
+  source_name: string | null
+  workout_count: number
+  set_count: number
+  created_at: string
 }
 
 /** `workout_exercises` row. */
@@ -83,6 +95,7 @@ export type ExportTables = {
   splits: SplitRow[]
   split_days: SplitDayRow[]
   split_day_exercises: SplitDayExerciseRow[]
+  imports: ImportTableRow[]
   /** Includes a workout in progress. */
   workouts: WorkoutRow[]
   workout_exercises: WorkoutExerciseRow[]
@@ -129,6 +142,7 @@ export function buildUserDataExport(rows: ExportRows, exportedAt: string): UserD
     splits,
     split_days: splitDays,
     split_day_exercises: sortChildren(rows.split_day_exercises, splitDays, (row) => row.split_day_id, (row) => row.position),
+    imports: sortRows(rows.imports, byTimeThenId((row) => row.created_at)),
     workouts,
     workout_exercises: workoutExercises,
     sets: sortChildren(rows.sets, workoutExercises, (row) => row.workout_exercise_id, (row) => row.set_number),

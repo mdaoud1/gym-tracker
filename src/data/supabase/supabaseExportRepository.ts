@@ -13,6 +13,7 @@ const EXPORT_TABLES = [
   'splits',
   'split_days',
   'split_day_exercises',
+  'imports',
   'workouts',
   'workout_exercises',
   'sets',

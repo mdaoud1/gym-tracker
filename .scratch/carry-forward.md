@@ -24,3 +24,10 @@
 - Closed 2026-12-12: share sheet works over HTTPS on iPhone. ~~Export share sheet needs HTTPS: check in phase 7 whether a slow export still opens the share sheet on iPhone or falls back to download (non-Abort share errors download).~~
 - Export row order for exercises/splits/built-ins is name then id (no time column); renames move rows in the file.
 - Review judgement calls left: `pageSize` option on the export repo is test-only; export network detection (`code === ''` / TypeError) differs from the auth repo's helper; AccountScreen's two busy/error handlers left duplicated.
+
+## From workout import (review 2026-12-13, left as is)
+- History shows "0:00" timer totals for imported workouts (spec story 48 wants none shown).
+- Import choices are kept by name across text changes, so a new file inherits earlier skips and picks (visible on screen).
+- Clash dates are converted to local dates in AppShell (spec: "converted by the caller"); a Swift client repeats that conversion.
+- Judgement calls: repeated retry-or-refresh in AppShell, the `'' → network` error mapping copied across repositories, `sourceName as string` cast for the RPC's null source name.
+- CLAUDE.md's data model still lists timer_phase as 'active'|'rest'; 'idle' exists since 20261207010000.

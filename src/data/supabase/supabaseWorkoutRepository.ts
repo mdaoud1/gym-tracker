@@ -107,7 +107,12 @@ function toWorkout(row: WorkoutRow): Workout {
   }
 }
 
-export function createSupabaseWorkoutRepository(client: GymSupabaseClient): WorkoutRepository {
+/** `pageSize` exists so the contract test can prove paging with a few rows (default: the API's 1000-row cap). */
+export function createSupabaseWorkoutRepository(
+  client: GymSupabaseClient,
+  options: { pageSize?: number } = {},
+): WorkoutRepository {
+  const pageSize = options.pageSize ?? HISTORY_PAGE
   /** Workouts as trees, exercises by position and sets by set number. RLS limits rows to the user's own. */
   function selectTrees() {
     return client
@@ -120,27 +125,39 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
 
   return {
     async listFinished() {
-      // RLS limits rows to the signed-in user's workouts.
-      const { data, error } = await client
-        .from('workouts')
-        .select('split_day_id, ended_at')
-        .not('ended_at', 'is', null)
-        .order('ended_at', { ascending: true })
-        .order('id', { ascending: true })
-      if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
-      return data.flatMap((row) => (row.ended_at === null ? [] : [{ splitDayId: row.split_day_id, endedAt: row.ended_at }]))
+      // RLS limits rows to the signed-in user's workouts. Paged: the API returns at most 1000 rows a request.
+      const refs: { splitDayId: string | null; endedAt: string }[] = []
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await client
+          .from('workouts')
+          .select('split_day_id, ended_at')
+          .not('ended_at', 'is', null)
+          .order('ended_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1)
+        if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
+        for (const row of data) if (row.ended_at !== null) refs.push({ splitDayId: row.split_day_id, endedAt: row.ended_at })
+        if (data.length < pageSize) return refs
+      }
     },
 
     async listFinishedSummaries() {
       // RLS limits rows to the signed-in user's workouts. Sets are counted here from their warm-up flags.
-      const { data, error } = await client
-        .from('workouts')
-        .select('id, started_at, ended_at, active_seconds, rest_seconds, split_days (name), workout_exercises (sets (is_warmup))')
-        .not('ended_at', 'is', null)
-        .order('ended_at', { ascending: false })
-        .order('id', { ascending: false })
-      if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
-      return data.flatMap((row) => {
+      // Paged: the API returns at most 1000 rows a request.
+      const rows = []
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await client
+          .from('workouts')
+          .select('id, started_at, ended_at, active_seconds, rest_seconds, split_days (name), workout_exercises (sets (is_warmup))')
+          .not('ended_at', 'is', null)
+          .order('ended_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + pageSize - 1)
+        if (error) throw new Error(`Could not load finished workouts: ${error.message}`)
+        rows.push(...data)
+        if (data.length < pageSize) break
+      }
+      return rows.flatMap((row) => {
         if (row.ended_at === null) return []
         const sets = row.workout_exercises.flatMap((item) => item.sets)
         const warmupSetCount = sets.filter((set) => set.is_warmup).length
@@ -176,13 +193,13 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
       const history: Record<string, HistorySet[]> = Object.fromEntries(exerciseIds.map((id) => [id, []]))
       if (exerciseIds.length === 0) return history
       // RLS limits rows to the signed-in user's sets. Ordered by id so pages don't overlap.
-      for (let from = 0; ; from += HISTORY_PAGE) {
+      for (let from = 0; ; from += pageSize) {
         const { data, error } = await client
           .from('sets')
           .select(HISTORY)
           .in('workout_exercises.exercise_id', [...exerciseIds])
           .order('id', { ascending: true })
-          .range(from, from + HISTORY_PAGE - 1)
+          .range(from, from + pageSize - 1)
         if (error) throw new Error(`Could not load exercise history: ${error.message}`)
         for (const row of data) {
           const item = row.workout_exercises
@@ -201,7 +218,7 @@ export function createSupabaseWorkoutRepository(client: GymSupabaseClient): Work
             completedAt: row.completed_at,
           })
         }
-        if (data.length < HISTORY_PAGE) return history
+        if (data.length < pageSize) return history
       }
     },
 

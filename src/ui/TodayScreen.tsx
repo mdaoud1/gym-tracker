@@ -11,6 +11,7 @@ import {
 } from '../data/index.ts'
 import { todayPlan, type TodayPlan } from '../domain/index.ts'
 import { AccountScreen } from './AccountScreen.tsx'
+import type { ImportDeps } from './ImportScreen.tsx'
 import { EmptyState } from './EmptyState.tsx'
 import { LoadError } from './LoadError.tsx'
 import { Loading } from './Loading.tsx'
@@ -46,8 +47,9 @@ export function TodayScreen({
   session,
   auth,
   exports,
+  importing,
   ...props
-}: TodayProps & { session: AuthSession; auth: AuthRepository; exports: ExportRepository }) {
+}: TodayProps & { session: AuthSession; auth: AuthRepository; exports: ExportRepository; importing: ImportDeps }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const inWorkout = props.workout.status === 'ready' && props.workout.workout !== null
 
@@ -76,7 +78,19 @@ export function TodayScreen({
       </div>
       {accountOpen && (
         <div className={`${layer} z-10`}>
-          <AccountScreen session={session} auth={auth} exports={exports} onBack={() => setAccountOpen(false)} />
+          <AccountScreen
+            session={session}
+            auth={auth}
+            exports={exports}
+            importing={{
+              ...importing,
+              onOpenHistory: () => {
+                setAccountOpen(false)
+                importing.onOpenHistory()
+              },
+            }}
+            onBack={() => setAccountOpen(false)}
+          />
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { AuthRepository, AuthSession, ExportFetchError, ExportRepository, SignOutError } from '../data/index.ts'
 import { buildUserDataExport, exportFileName } from '../domain/index.ts'
 import { deviceClock, localDate } from './deviceClock.ts'
+import { ImportScreen, type ImportDeps } from './ImportScreen.tsx'
 import { saveFile } from './saveFile.ts'
 import { SetPasswordScreen } from './SetPasswordScreen.tsx'
 import { NETWORK_ERROR_MESSAGE } from './authCopy.ts'
@@ -17,18 +18,20 @@ const exportErrorMessages: Record<ExportFetchError, string> = {
 }
 
 /**
- * The Account screen, opened from the Today header: the signed-in email, Export my data, Change password
- * and Sign out.
+ * The Account screen, opened from the Today header: the signed-in email, Import workouts, Export my data,
+ * Change password and Sign out.
  */
 export function AccountScreen({
   session,
   auth,
   exports,
+  importing,
   onBack,
 }: {
   session: AuthSession
   auth: AuthRepository
   exports: ExportRepository
+  importing: ImportDeps
   onBack: () => void
 }) {
   const [signingOut, setSigningOut] = useState(false)
@@ -37,6 +40,7 @@ export function AccountScreen({
   const [exportError, setExportError] = useState<ExportFetchError | null>(null)
   const [changingPassword, setChangingPassword] = useState(false)
   const [passwordChanged, setPasswordChanged] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
 
   async function handleExport() {
     setExporting(true)
@@ -71,6 +75,8 @@ export function AccountScreen({
     }
   }
 
+  if (importOpen) return <ImportScreen deps={importing} onBack={() => setImportOpen(false)} />
+
   if (changingPassword) {
     return (
       <SetPasswordScreen
@@ -98,6 +104,13 @@ export function AccountScreen({
           <p className="text-sm text-zinc-400">Signed in as</p>
           <p className="truncate font-medium">{session.email}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setImportOpen(true)}
+          className="min-h-11 rounded-lg bg-zinc-800 px-4 text-sm font-semibold text-zinc-100"
+        >
+          Import workouts
+        </button>
         <div className="flex flex-col gap-2">
           {exportError && (
             <p role="alert" className="text-sm text-red-400">

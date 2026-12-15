@@ -4,6 +4,7 @@ import type {
   BodyWeightRow,
   ExerciseRow,
   ExportRows,
+  ImportTableRow,
   ProfileRow,
   SetRow,
   SplitDayExerciseRow,
@@ -24,6 +25,7 @@ export function exportRows(overrides: Partial<ExportRows> = {}): ExportRows {
     splits: [],
     split_days: [],
     split_day_exercises: [],
+    imports: [],
     workouts: [],
     workout_exercises: [],
     sets: [],
@@ -77,8 +79,14 @@ export function workoutRow(overrides: Partial<WorkoutRow> & { id: string }): Wor
     active_seconds: 0,
     rest_seconds: 0,
     notes: null,
+    import_id: null,
     ...overrides,
   }
+}
+
+/** An import by user-1 of one workout with one set. */
+export function importRow(overrides: Partial<ImportTableRow> & { id: string }): ImportTableRow {
+  return { user_id: USER_ID, source_name: null, workout_count: 1, set_count: 1, created_at: '2026-01-01T09:00:00+00:00', ...overrides }
 }
 
 export function workoutExerciseRow(

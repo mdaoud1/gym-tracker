@@ -1,19 +1,21 @@
-import { useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import {
   bodyWeightRepository,
   exerciseRepository,
   exportRepository,
+  importRepository,
   splitRepository,
   workoutRepository,
   type AuthRepository,
   type AuthSession,
 } from '../data/index.ts'
 import { BodyScreen } from './BodyScreen.tsx'
-import { deviceClock } from './deviceClock.ts'
+import { deviceClock, localDate } from './deviceClock.ts'
 import { ExercisesTab } from './ExercisesTab.tsx'
 import { HistoryScreen } from './HistoryScreen.tsx'
 import { SplitsScreen } from './SplitsScreen.tsx'
 import { isStandalone } from './standalone.ts'
+import type { ExistingWorkoutDates } from './ImportScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
@@ -79,6 +81,18 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
   const history = useWorkoutHistory(workoutRepository)
   const bodyWeights = useBodyWeights(bodyWeightRepository)
+  // The import's clash warning compares planned dates with the local start dates of finished workouts.
+  const historySummaries = history.status === 'ready' ? history.summaries : null
+  const existingDates = useMemo(
+    () => historySummaries?.map((summary) => localDate(new Date(summary.startedAt))) ?? null,
+    [historySummaries],
+  )
+  const existingWorkoutDates: ExistingWorkoutDates =
+    history.status === 'error'
+      ? { status: 'error', retry: history.retry }
+      : existingDates === null
+        ? { status: 'loading' }
+        : { status: 'ready', dates: existingDates }
   useKeepFocusedFieldVisible()
 
   // Every tab stays mounted (hidden when inactive) with its own scroll area, so each keeps its state.
@@ -95,6 +109,19 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
             session={session}
             auth={auth}
             exports={exportRepository}
+            importing={{
+              repository: importRepository,
+              library,
+              existingWorkoutDates,
+              onWorkoutsChanged: () => {
+                // Imported workouts are finished workouts: History and Today's lists reload.
+                if (history.status === 'error') history.retry()
+                else if (history.status === 'ready') history.refresh()
+                if (finished.status === 'error') finished.retry()
+                else if (finished.status === 'ready') finished.refresh()
+              },
+              onOpenHistory: () => setTab('history'),
+            }}
             splits={splits}
             finished={finished}
             library={library}

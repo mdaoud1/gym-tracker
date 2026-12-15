@@ -12,6 +12,8 @@ import type { ExerciseLibrary } from './useExerciseLibrary.ts'
 export function ExercisePickerScreen(props: {
   library: ExerciseLibrary
   splitDayName: string
+  /** The heading; default "Add to {splitDayName}". */
+  title?: string
   /** True while a pick is being saved. */
   adding: boolean
   /** Why the last pick couldn't be saved, if it failed. */
@@ -42,7 +44,7 @@ export function ExercisePickerScreen(props: {
         )}
       </div>
       <div className="px-4 pb-2">
-        <h1 className="truncate text-2xl font-bold">Add to {props.splitDayName}</h1>
+        <h1 className="truncate text-2xl font-bold">{props.title ?? `Add to ${props.splitDayName}`}</h1>
         {props.adding && <p className="text-sm text-zinc-400">Adding…</p>}
         {props.error && (
           <p role="alert" className="text-sm text-red-400">
