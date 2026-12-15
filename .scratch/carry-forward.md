@@ -30,4 +30,3 @@
 - Import choices are kept by name across text changes, so a new file inherits earlier skips and picks (visible on screen).
 - Clash dates are converted to local dates in AppShell (spec: "converted by the caller"); a Swift client repeats that conversion.
 - Judgement calls: repeated retry-or-refresh in AppShell, the `'' → network` error mapping copied across repositories, `sourceName as string` cast for the RPC's null source name.
-- CLAUDE.md's data model still lists timer_phase as 'active'|'rest'; 'idle' exists since 20261207010000.

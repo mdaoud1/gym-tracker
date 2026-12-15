@@ -1,6 +1,6 @@
 # Brief: Import old workouts from a spreadsheet (post-v1)
 
-Status: needs-triage
+Status: done (merged PR #1, 2026-12-15)
 
 ## Goal
 

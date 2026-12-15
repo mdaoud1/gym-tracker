@@ -1,6 +1,6 @@
 # Spec: Import old workouts (post-v1)
 
-Status: ready-for-agent
+Status: done (merged PR #1, 2026-12-15)
 
 Brief: see `brief.md` in this folder (owner decisions 2026-12-13). The owner's own sheet, converted by script, is in `sample/` (git-excluded, personal data): use it only as a reference for real-world quirks, never as a committed fixture.
 
