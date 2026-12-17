@@ -155,6 +155,7 @@ export function WorkoutScreen({
                 expanded={item.id === expandedId}
                 onToggleExpanded={() => setExpandedId((current) => (current === item.id ? null : item.id))}
                 onRemove={() => session.removeExercise(item.id)}
+                onSaveNotes={(notes) => session.saveExerciseNotes(item.id, notes)}
                 savedDraft={memory.current?.drafts[item.id] ?? null}
                 onDraftChange={(draft) => changeDraft(item.id, draft)}
               />

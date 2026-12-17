@@ -87,6 +87,7 @@ export type WriteTarget =
   | { kind: 'exercise'; id: string }
   | { kind: 'timer' }
   | { kind: 'notes' }
+  | { kind: 'exerciseNotes'; id: string }
 
 export type WorkoutSessionState = {
   /** The workout as the user sees it, including changes not saved yet. */
@@ -146,6 +147,8 @@ export type WorkoutSession = {
   toggleTimer(): void
   /** Sets the workout's notes (blank = none) and saves them; does nothing when they're unchanged. */
   saveNotes(notes: string): void
+  /** Sets a workout exercise's note (blank = none) and saves it; does nothing when it's unchanged. */
+  saveExerciseNotes(workoutExerciseId: string, notes: string): void
   /**
    * Drains the queue, then ends the workout now with the final timer totals. Refuses, leaving the workout
    * in progress, while writes keep failing. The UI blocks other changes until it settles.
@@ -490,6 +493,7 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
                     position: nextPosition(workout.exercises.map((current) => current.position)),
                     targetSets: null,
                     targetReps: null,
+                    notes: null,
                     sets: [],
                   },
                 ],
@@ -548,6 +552,26 @@ export function createWorkoutSession(initial: Workout, deps: WorkoutSessionDeps)
         target: { kind: 'notes' },
         apply: (workout) => ({ ...workout, notes }),
         write: () => () => deps.repository.saveNotes(id, notes),
+      })
+    },
+
+    saveExerciseNotes(workoutExerciseId, text) {
+      const item = state.workout.exercises.find((current) => current.id === workoutExerciseId)
+      if (!item) throw new Error(`No workout exercise ${workoutExerciseId} in this workout`)
+      const notes = text.trim() === '' ? null : text
+      if (notes === item.notes) return
+      const withNotes = (workout: Workout): Workout => ({
+        ...workout,
+        exercises: workout.exercises.map((current) => (current.id === workoutExerciseId ? { ...current, notes } : current)),
+      })
+      enqueue({
+        target: { kind: 'exerciseNotes', id: workoutExerciseId },
+        apply: withNotes,
+        // Nothing to save once the exercise was removed.
+        write: (savedWorkout) =>
+          hasExercise(savedWorkout, workoutExerciseId)
+            ? () => deps.repository.saveExerciseNotes(workoutExerciseId, notes)
+            : null,
       })
     },
 

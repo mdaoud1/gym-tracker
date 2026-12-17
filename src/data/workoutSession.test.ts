@@ -31,6 +31,7 @@ function workout(overrides: Partial<Workout> = {}): Workout {
         position: 0,
         targetSets: 3,
         targetReps: 5,
+        notes: null,
         sets: [],
       },
       {
@@ -43,6 +44,7 @@ function workout(overrides: Partial<Workout> = {}): Workout {
         position: 1,
         targetSets: null,
         targetReps: null,
+        notes: null,
         sets: [],
       },
     ],
@@ -67,7 +69,7 @@ function fakeRepository() {
     input?: SetInput
     settle: (result: WorkoutWriteResult) => void
   }[] = []
-  // Exercise writes (add, remove, reorder), in the order the session made them.
+  // Exercise writes (add, remove, reorder, note), in the order the session made them.
   const exerciseCalls: {
     call: ExerciseWriteCall
     settle: (result: WorkoutWriteResult) => void
@@ -113,6 +115,8 @@ function fakeRepository() {
     finish: (workoutId, endedAt, totals) =>
       new Promise((resolve) => finishes.push({ workoutId, endedAt, totals, settle: resolve })),
     saveNotes: (workoutId, notes) => new Promise((resolve) => noteSaves.push({ workoutId, notes, settle: resolve })),
+    saveExerciseNotes: (workoutExerciseId, notes) =>
+      exerciseWrite({ kind: 'saveExerciseNotes', workoutExerciseId, notes }),
   }
   return { repository, calls, setCalls, exerciseCalls, timerSaves, finishes, noteSaves, discards, deletes }
 }
@@ -150,6 +154,7 @@ type ExerciseWriteCall =
   | { kind: 'addExercise'; workoutId: string; exerciseId: string; id: string }
   | { kind: 'removeExercise'; workoutExerciseId: string }
   | { kind: 'reorderExercises'; workoutId: string; ids: string[] }
+  | { kind: 'saveExerciseNotes'; workoutExerciseId: string; notes: string | null }
 
 const SQUAT = { id: 'squat', name: 'Back Squat', isCompound: true, equipment: 'barbell' }
 
@@ -735,6 +740,7 @@ describe('Workout session: workout exercises', () => {
       position: 2,
       targetSets: null,
       targetReps: null,
+      notes: null,
       sets: [],
     })
     await flush()
@@ -1022,6 +1028,57 @@ describe('Workout session: notes', () => {
     await flush()
 
     expect(isNotSaved(session.getState(), { kind: 'notes' })).toBe(true)
+  })
+})
+
+describe('Workout session: exercise notes', () => {
+  it("shows an exercise's note at once and saves it through the queue, after the writes made before", async () => {
+    const { session, calls, exerciseCalls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.saveExerciseNotes('we-bench', 'Wide grip')
+
+    expect(session.getState().workout.exercises.map((item) => item.notes)).toEqual(['Wide grip', null])
+    await flush()
+    expect(exerciseCalls).toEqual([])
+    calls[0]?.settle({ ok: true })
+    await flush()
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'saveExerciseNotes', workoutExerciseId: 'we-bench', notes: 'Wide grip' },
+    ])
+  })
+
+  it('saves a blank note as none, and skips a save when nothing changed', async () => {
+    const { session, exerciseCalls } = setup()
+    session.saveExerciseNotes('we-fly', '  ')
+    session.saveExerciseNotes('we-bench', 'Slow')
+    session.saveExerciseNotes('we-bench', 'Slow')
+    session.saveExerciseNotes('we-bench', '')
+    await flush()
+    exerciseCalls[0]?.settle({ ok: true })
+    await flush()
+
+    expect(session.getState().workout.exercises[0]?.notes).toBeNull()
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'saveExerciseNotes', workoutExerciseId: 'we-bench', notes: 'Slow' },
+      { kind: 'saveExerciseNotes', workoutExerciseId: 'we-bench', notes: null },
+    ])
+  })
+
+  it('skips the save when the exercise was removed before it was saved', async () => {
+    const { session, calls, exerciseCalls } = setup()
+    session.logSet('we-bench', BENCH_SET)
+    session.saveExerciseNotes('we-fly', 'Too heavy')
+    session.removeExercise('we-fly')
+    await flush()
+    calls[0]?.settle({ ok: true })
+    await flush()
+    exerciseCalls[0]?.settle({ ok: true })
+    await flush()
+
+    expect(exerciseCalls.map((entry) => entry.call)).toEqual([
+      { kind: 'saveExerciseNotes', workoutExerciseId: 'we-fly', notes: 'Too heavy' },
+      { kind: 'removeExercise', workoutExerciseId: 'we-fly' },
+    ])
   })
 })
 

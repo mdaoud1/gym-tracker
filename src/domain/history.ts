@@ -4,7 +4,7 @@ import type { HistorySet, LastTime, SetSummary, ViewedWorkout, WorkoutRef } from
 /**
  * The sets from the latest finished workout (other than the viewed one, started before it)
  * with at least one logged set of the exercise, ordered by workout-exercise position then
- * set number. Warm-ups are included. Nothing when there is no such workout. Workouts with the
+ * set number, with that workout's notes on the exercise. Warm-ups are included. Nothing when there is no such workout. Workouts with the
  * same started-at are told apart by workout id (the later id counts as later), as in progress.
  */
 export function lastTime(history: readonly HistorySet[], viewed: WorkoutRef): LastTime | null {
@@ -24,7 +24,15 @@ export function lastTime(history: readonly HistorySet[], viewed: WorkoutRef): La
   const sets = history
     .filter((set) => set.workoutId === workoutId)
     .sort((a, b) => a.workoutExercisePosition - b.workoutExercisePosition || a.setNumber - b.setNumber)
-  return { workoutStartedAt: latest.workoutStartedAt, sets }
+  const notes: string[] = []
+  const seen = new Set<string>()
+  for (const set of sets) {
+    if (seen.has(set.workoutExerciseId)) continue
+    seen.add(set.workoutExerciseId)
+    const note = set.workoutExerciseNotes?.trim()
+    if (note) notes.push(note)
+  }
+  return { workoutStartedAt: latest.workoutStartedAt, sets, notes }
 }
 
 /**
@@ -74,6 +82,7 @@ export function historyWithViewedWorkout(
           workoutEndedAt: viewed.endedAt,
           workoutExerciseId: item.id,
           workoutExercisePosition: item.position,
+          workoutExerciseNotes: item.notes,
           setNumber: set.setNumber,
           weightLb: set.weightLb,
           reps: set.reps,

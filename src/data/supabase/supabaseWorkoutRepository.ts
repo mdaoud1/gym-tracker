@@ -6,12 +6,12 @@ import { INVALID_UUID_CODE, notFoundOrUnknown, signedInUserId } from './reposito
 
 const TREE = `id, split_day_id, started_at, ended_at, timer_phase, phase_started_at, active_seconds, rest_seconds, notes,
   split_days (name),
-  workout_exercises (id, exercise_id, position, target_sets, target_reps,
+  workout_exercises (id, exercise_id, position, target_sets, target_reps, notes,
     exercises (name, archived_at, is_compound, equipment),
     sets (id, set_number, weight_lb, reps, rpe, is_warmup, completed_at))`
 
 const HISTORY = `id, set_number, weight_lb, reps, rpe, is_warmup, completed_at,
-  workout_exercises!inner (id, exercise_id, position, workouts!inner (id, started_at, ended_at))`
+  workout_exercises!inner (id, exercise_id, position, notes, workouts!inner (id, started_at, ended_at))`
 // PostgREST caps a response (1000 rows by default); history is read in pages of this size.
 const HISTORY_PAGE = 1000
 
@@ -57,6 +57,7 @@ type WorkoutRow = {
     position: number
     target_sets: number | null
     target_reps: number | null
+    notes: string | null
     exercises: { name: string; archived_at: string | null; is_compound: boolean; equipment: string | null } | null
     sets: {
       id: string
@@ -94,6 +95,7 @@ function toWorkout(row: WorkoutRow): Workout {
       position: item.position,
       targetSets: item.target_sets,
       targetReps: item.target_reps,
+      notes: item.notes,
       sets: item.sets.map((set) => ({
         id: set.id,
         setNumber: set.set_number,
@@ -210,6 +212,7 @@ export function createSupabaseWorkoutRepository(
             workoutEndedAt: item.workouts.ended_at,
             workoutExerciseId: item.id,
             workoutExercisePosition: item.position,
+            workoutExerciseNotes: item.notes,
             setNumber: row.set_number,
             weightLb: Number(row.weight_lb),
             reps: row.reps,
@@ -400,6 +403,19 @@ export function createSupabaseWorkoutRepository(
       if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
 
       const { data, error } = await client.from('workouts').update({ notes }).eq('id', workoutId).select('id')
+      if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
+      return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
+    },
+
+    async saveExerciseNotes(workoutExerciseId, notes) {
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      // RLS hides other users' workout exercises, so those update no row.
+      const { data, error } = await client
+        .from('workout_exercises')
+        .update({ notes })
+        .eq('id', workoutExerciseId)
+        .select('id')
       if (error) return { ok: false, error: writeError(error, ROW_NOT_FOUND_CODES) }
       return data.length === 1 ? { ok: true } : { ok: false, error: 'not-found' }
     },

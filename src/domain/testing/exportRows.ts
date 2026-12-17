@@ -92,7 +92,7 @@ export function importRow(overrides: Partial<ImportTableRow> & { id: string }): 
 export function workoutExerciseRow(
   overrides: Partial<WorkoutExerciseRow> & { id: string; workout_id: string; exercise_id: string },
 ): WorkoutExerciseRow {
-  return { position: 0, target_sets: null, target_reps: null, ...overrides }
+  return { position: 0, target_sets: null, target_reps: null, notes: null, ...overrides }
 }
 
 export function setRow(overrides: Partial<SetRow> & { id: string; workout_exercise_id: string }): SetRow {

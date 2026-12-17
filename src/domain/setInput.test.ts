@@ -125,7 +125,7 @@ describe('Prefill for a new set', () => {
       today.set({ setNumber: 1, weightLb: 95, reps: 10, isWarmup: true }),
     ]
     const before = workout({ id: 'before', startedAt: '2026-05-01T10:00:00.000Z' })
-    const lastTime = { workoutStartedAt: before.ref.startedAt, sets: [before.set({ weightLb: 200 })] }
+    const lastTime = { workoutStartedAt: before.ref.startedAt, sets: [before.set({ weightLb: 200 })], notes: [] }
 
     expect(prefillSet({ currentSets, lastTime, targetReps: 12 })).toEqual({
       weightLb: 135,
@@ -142,6 +142,7 @@ describe('Prefill for a new set', () => {
         before.set({ setNumber: 1, weightLb: 45, reps: 12, rpe: 5, isWarmup: true }),
         before.set({ setNumber: 2, weightLb: 135, reps: 5 }),
       ],
+      notes: [],
     }
 
     expect(prefillSet({ currentSets: [], lastTime, targetReps: 8 })).toEqual({
@@ -169,7 +170,7 @@ describe('Prefill for a new set', () => {
 
   it('never prefills RPE', () => {
     const currentSets = [{ ...setInput({ rpe: 9 }), setNumber: 1 }]
-    const lastTime = { workoutStartedAt: '2026-05-01T10:00:00.000Z', sets: [historySet({ rpe: 9 })] }
+    const lastTime = { workoutStartedAt: '2026-05-01T10:00:00.000Z', sets: [historySet({ rpe: 9 })], notes: [] }
 
     expect(prefillSet({ currentSets, lastTime: null, targetReps: null })).not.toHaveProperty('rpe')
     expect(prefillSet({ currentSets: [], lastTime, targetReps: null })).not.toHaveProperty('rpe')

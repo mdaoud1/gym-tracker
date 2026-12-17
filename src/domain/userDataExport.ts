@@ -71,6 +71,7 @@ export type WorkoutExerciseRow = {
   position: number
   target_sets: number | null
   target_reps: number | null
+  notes: string | null
 }
 
 /** `sets` row. Weight in pounds as stored. */

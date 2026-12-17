@@ -16,6 +16,7 @@ describe('Last time', () => {
     expect(lastTime(history, workoutRef())).toEqual({
       workoutStartedAt: '2026-04-01T10:00:00.000Z',
       sets: newerSets,
+      notes: [],
     })
   })
 
@@ -59,6 +60,7 @@ describe('Last time', () => {
     expect(lastTime([older.set(), warmup], workoutRef())).toEqual({
       workoutStartedAt: '2026-04-01T10:00:00.000Z',
       sets: [warmup],
+      notes: [],
     })
   })
 
@@ -85,6 +87,25 @@ describe('Last time', () => {
 
     expect(lastTime([a, b], workoutRef())?.sets).toEqual([b])
     expect(lastTime([b, a], workoutRef())?.sets).toEqual([b])
+  })
+
+  it("carries that workout's notes on the exercise, by position, once per entry, blanks left out", () => {
+    const older = workout({ id: 'older', startedAt: '2026-02-01T10:00:00.000Z' })
+    const w = workout({ id: 'w', startedAt: '2026-03-01T10:00:00.000Z' })
+    const history = [
+      older.set({ workoutExerciseNotes: 'Old note' }),
+      w.set({ workoutExerciseId: 'we-b', workoutExercisePosition: 3, setNumber: 1, workoutExerciseNotes: 'Second entry' }),
+      w.set({ workoutExerciseId: 'we-a', workoutExercisePosition: 0, setNumber: 1, workoutExerciseNotes: ' Wide grip ' }),
+      w.set({ workoutExerciseId: 'we-a', workoutExercisePosition: 0, setNumber: 2, workoutExerciseNotes: ' Wide grip ' }),
+      w.set({ workoutExerciseId: 'we-c', workoutExercisePosition: 5, setNumber: 1, workoutExerciseNotes: '  ' }),
+    ]
+
+    expect(lastTime(history, workoutRef())?.notes).toEqual(['Wide grip', 'Second entry'])
+  })
+
+  it('has no notes when that workout wrote none', () => {
+    const w = workout({ id: 'w', startedAt: '2026-03-01T10:00:00.000Z' })
+    expect(lastTime([w.set()], workoutRef())?.notes).toEqual([])
   })
 })
 

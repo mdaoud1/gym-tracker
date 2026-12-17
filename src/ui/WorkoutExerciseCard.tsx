@@ -44,6 +44,9 @@ function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {
           </>
         )}
       </p>
+      {lastTime !== null && lastTime.notes.length > 0 && (
+        <p className="text-zinc-400 italic">“{lastTime.notes.join(' · ')}”</p>
+      )}
       <p>
         <span className="font-semibold text-zinc-300">Heaviest ever</span>{' '}
         {heaviestEver === null ? (
@@ -57,6 +60,48 @@ function HistoryLines({ lines }: { lines: ExerciseHistoryLines | null }) {
           </>
         )}
       </p>
+    </div>
+  )
+}
+
+/**
+ * This workout's note on the exercise, saved when the field loses focus. Opened with the card's note
+ * button; a note left empty closes again.
+ */
+function ExerciseNoteField({
+  exerciseName,
+  notes,
+  autoFocus,
+  onSave,
+  onClose,
+  notSaved,
+  onRetryNow,
+}: {
+  exerciseName: string
+  notes: string | null
+  autoFocus: boolean
+  onSave: (notes: string) => void
+  onClose: () => void
+  notSaved: boolean
+  onRetryNow: () => void
+}) {
+  const [draft, setDraft] = useState(notes ?? '')
+  return (
+    <div className="flex items-start gap-2">
+      <textarea
+        aria-label={`Note for ${exerciseName}`}
+        value={draft}
+        autoFocus={autoFocus}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          onSave(draft)
+          if (draft.trim() === '') onClose()
+        }}
+        rows={2}
+        placeholder="Note for this exercise"
+        className="min-w-0 flex-1 rounded-lg bg-zinc-950 p-2 text-base ring-1 ring-zinc-800 outline-none focus:ring-emerald-500"
+      />
+      {notSaved && <NotSavedMarker onRetryNow={onRetryNow} />}
     </div>
   )
 }
@@ -77,6 +122,7 @@ export function WorkoutExerciseCard({
   expanded,
   onToggleExpanded,
   onRemove,
+  onSaveNotes,
   savedDraft = null,
   onDraftChange,
 }: {
@@ -99,6 +145,8 @@ export function WorkoutExerciseCard({
   expanded: boolean
   onToggleExpanded: () => void
   onRemove: () => void
+  /** Saves this workout's note on the exercise (blank = none). */
+  onSaveNotes: (notes: string) => void
   /** An unsaved entry draft remembered from before the app was reloaded; null shows the prefill. */
   savedDraft?: SetDraft | null
   /** Called with the entry draft whenever it changes (null once the set is logged). */
@@ -115,6 +163,9 @@ export function WorkoutExerciseCard({
     onDraftChange?.(next)
   }
   const [failures, setFailures] = useState<SetInputFailure[]>([])
+  // The note field shows while there's a note, or once the note button was tapped.
+  const [noteOpened, setNoteOpened] = useState(false)
+  const showNote = noteOpened || item.notes !== null
 
   const prefill = prefillSet({
     currentSets: item.sets,
@@ -166,7 +217,9 @@ export function WorkoutExerciseCard({
   )
   // Markers that matter even when collapsed: archived, and a change that keeps failing to save.
   const notSaved =
-    isNotSaved({ kind: 'exercise', id: item.id }) || item.sets.some((set) => isNotSaved({ kind: 'set', id: set.id }))
+    isNotSaved({ kind: 'exercise', id: item.id }) ||
+    isNotSaved({ kind: 'exerciseNotes', id: item.id }) ||
+    item.sets.some((set) => isNotSaved({ kind: 'set', id: set.id }))
 
   if (!expanded) {
     return (
@@ -187,6 +240,7 @@ export function WorkoutExerciseCard({
             )}
             {notSaved && <NotSavedMarker onRetryNow={onRetryNow} />}
           </div>
+          {item.notes !== null && <p className="truncate text-sm text-zinc-400 italic">{item.notes}</p>}
           {/* Collapsed: just the sets logged so far, one line each (warm-ups greyed). */}
           {item.sets.length > 0 && (
             <ol className="flex flex-col text-sm text-zinc-300 tabular-nums">
@@ -221,6 +275,16 @@ export function WorkoutExerciseCard({
           <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-400">Archived</span>
         )}
         {isNotSaved({ kind: 'exercise', id: item.id }) && <NotSavedMarker onRetryNow={onRetryNow} />}
+        {!showNote && (
+          <button
+            type="button"
+            aria-label={`Add a note for ${item.exerciseName}`}
+            onClick={() => setNoteOpened(true)}
+            className={`${iconButton} text-zinc-300`}
+          >
+            ✎
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Remove ${item.exerciseName}`}
@@ -254,6 +318,17 @@ export function WorkoutExerciseCard({
         </div>
       )}
       <HistoryLines lines={history} />
+      {showNote && (
+        <ExerciseNoteField
+          exerciseName={item.exerciseName}
+          notes={item.notes}
+          autoFocus={noteOpened && item.notes === null}
+          onSave={onSaveNotes}
+          onClose={() => setNoteOpened(false)}
+          notSaved={isNotSaved({ kind: 'exerciseNotes', id: item.id })}
+          onRetryNow={onRetryNow}
+        />
+      )}
       {item.targetSets !== null && item.targetReps !== null && (
         <p className="text-sm text-zinc-400 tabular-nums">
           Target {item.targetSets} × {item.targetReps} · {workingSets} / {item.targetSets} sets

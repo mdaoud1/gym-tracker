@@ -11,6 +11,8 @@ export type HistorySet = {
   workoutEndedAt: string | null
   workoutExerciseId: string
   workoutExercisePosition: number
+  /** The note on this set's workout exercise (that workout only); null for none. */
+  workoutExerciseNotes: string | null
   setNumber: number
   weightLb: number
   reps: number
@@ -35,6 +37,7 @@ export type ViewedWorkout = {
     id: string
     exerciseId: string
     position: number
+    notes: string | null
     sets: readonly {
       id: string
       setNumber: number
@@ -51,6 +54,8 @@ export type ViewedWorkout = {
 export type LastTime = {
   workoutStartedAt: string
   sets: HistorySet[]
+  /** That workout's notes on the exercise, by workout-exercise position (blank ones left out). */
+  notes: string[]
 }
 
 /** A kind of PR, listed here in badge priority order: 1RM > heaviest > most reps. */

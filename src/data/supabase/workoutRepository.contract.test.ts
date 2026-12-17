@@ -604,8 +604,8 @@ describe('WorkoutRepository', () => {
     const context = { workoutId, workoutStartedAt: startedAt, workoutEndedAt: endedAt }
     const set = { setNumber: 1, weightLb: 100, reps: 5, rpe: null, isWarmup: false, completedAt: '2026-05-01T17:00:00+00:00' }
     expect(history).toEqual({
-      [bench]: [{ id: benchSet, ...context, workoutExerciseId: benchItem, workoutExercisePosition: 1, ...set }],
-      [fly]: [{ id: flySet, ...context, workoutExerciseId: flyItem, workoutExercisePosition: 0, ...set }],
+      [bench]: [{ id: benchSet, ...context, workoutExerciseId: benchItem, workoutExercisePosition: 1, workoutExerciseNotes: null, ...set }],
+      [fly]: [{ id: flySet, ...context, workoutExerciseId: flyItem, workoutExercisePosition: 0, workoutExerciseNotes: null, ...set }],
       [untouched]: [],
     })
     expect(await bRepo.exerciseHistory([bench, fly])).toEqual({ [bench]: [], [fly]: [] })
@@ -723,5 +723,33 @@ describe('WorkoutRepository', () => {
 
     expect(await aRepo.saveNotes(finished, null)).toEqual({ ok: true })
     expect((await aRepo.get(finished))?.notes).toBeNull()
+  })
+
+  it("saveExerciseNotes stores and clears a workout exercise's note, shown in get and exerciseHistory; B can't save A's", async () => {
+    const bench = await createCustomExercise('Contract test: bench')
+    const started = await start(aRepo, null, '2026-05-01T17:00:00+00:00')
+    if (!started.ok) throw new Error(`start failed: ${started.error}`)
+    const id = crypto.randomUUID()
+    expect(await aRepo.addExercise(started.workoutId, bench, id)).toEqual({ ok: true })
+    expect((await aRepo.get(started.workoutId))?.exercises[0]?.notes).toBeNull()
+
+    expect(await aRepo.saveExerciseNotes(id, 'Wide grip')).toEqual({ ok: true })
+    expect(await bRepo.saveExerciseNotes(id, 'hacked')).toEqual({ ok: false, error: 'not-found' })
+    expect((await aRepo.get(started.workoutId))?.exercises[0]?.notes).toBe('Wide grip')
+    const logged = await aRepo.logSet({
+      id: crypto.randomUUID(),
+      workoutExerciseId: id,
+      setNumber: 1,
+      weightLb: 135,
+      reps: 5,
+      rpe: null,
+      isWarmup: false,
+      completedAt: '2026-05-01T17:05:00+00:00',
+    })
+    expect(logged).toEqual({ ok: true })
+    expect((await aRepo.exerciseHistory([bench]))[bench]?.[0]?.workoutExerciseNotes).toBe('Wide grip')
+
+    expect(await aRepo.saveExerciseNotes(id, null)).toEqual({ ok: true })
+    expect((await aRepo.get(started.workoutId))?.exercises[0]?.notes).toBeNull()
   })
 })

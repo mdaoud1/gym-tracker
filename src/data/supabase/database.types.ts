@@ -257,6 +257,7 @@ export type Database = {
         Row: {
           exercise_id: string
           id: string
+          notes: string | null
           position: number
           target_reps: number | null
           target_sets: number | null
@@ -266,6 +267,7 @@ export type Database = {
         Insert: {
           exercise_id: string
           id?: string
+          notes?: string | null
           position: number
           target_reps?: number | null
           target_sets?: number | null
@@ -274,6 +276,7 @@ export type Database = {
         Update: {
           exercise_id?: string
           id?: string
+          notes?: string | null
           position?: number
           target_reps?: number | null
           target_sets?: number | null

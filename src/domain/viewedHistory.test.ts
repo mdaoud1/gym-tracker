@@ -11,6 +11,7 @@ const viewedLive: ViewedWorkout = {
       id: 'we-bench',
       exerciseId: 'bench',
       position: 0,
+      notes: null,
       sets: [
         {
           id: 'live-1',
@@ -27,6 +28,7 @@ const viewedLive: ViewedWorkout = {
       id: 'we-row',
       exerciseId: 'row',
       position: 1,
+      notes: null,
       sets: [
         {
           id: 'row-1',
@@ -56,6 +58,7 @@ describe('History with the viewed workout', () => {
         workoutEndedAt: null,
         workoutExerciseId: 'we-bench',
         workoutExercisePosition: 0,
+        workoutExerciseNotes: null,
         setNumber: 1,
         weightLb: 225,
         reps: 3,

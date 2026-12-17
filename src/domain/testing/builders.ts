@@ -24,6 +24,7 @@ export function historySet(overrides: Partial<HistorySet> = {}): HistorySet {
     workoutEndedAt: addMinutes(workoutStartedAt, 60),
     workoutExerciseId: `${overrides.workoutId ?? 'w1'}-we1`,
     workoutExercisePosition: 0,
+    workoutExerciseNotes: null,
     setNumber: 1,
     weightLb: 100,
     reps: 5,

@@ -26,6 +26,8 @@ export type WorkoutExercise = {
   /** Copied from the split day when the workout started; null for exercises added later. */
   targetSets: number | null
   targetReps: number | null
+  /** This workout's note on the exercise; null for none. */
+  notes: string | null
   sets: WorkoutSet[]
 }
 
@@ -143,6 +145,11 @@ export type WorkoutRepository = {
   finish(workoutId: string, endedAt: string, totals: TimerTotals): Promise<WorkoutWriteResult>
   /** Saves the workout's free-text notes (null clears them), in progress or finished. Idempotent. */
   saveNotes(workoutId: string, notes: string | null): Promise<WorkoutWriteResult>
+  /**
+   * Saves a workout exercise's note (null clears it), in progress or finished. Idempotent. `not-found` when
+   * the workout exercise is missing or not the user's.
+   */
+  saveExerciseNotes(workoutExerciseId: string, notes: string | null): Promise<WorkoutWriteResult>
   /** Deletes an in-progress workout with its exercises and sets. `not-found` if missing or finished. */
   discard(workoutId: string): Promise<WorkoutWriteResult>
   /** Deletes a finished workout with its exercises and sets. `not-found` if missing or in progress. */

@@ -27,7 +27,7 @@ Personal workout logger. Replaces Notes app / spreadsheets. Speed of logging is 
 - `split_day_exercises` (id, split_day_id, exercise_id, position, target_sets, target_reps)
 - `workouts` (id, user_id, split_day_id null, started_at, ended_at null = in progress, timer_phase 'idle'|'active'|'rest' (idle = not started yet), phase_started_at, active_seconds, rest_seconds, notes, import_id null = logged in the app). At most one in-progress workout per user (partial unique index). Starting from a split day copies its exercises; later split edits never change the workout.
 - `imports` (id, user_id, source_name, workout_count, set_count): one CSV import; deleting it (Undo import) cascades to its workouts.
-- `workout_exercises` (id, workout_id, exercise_id, position)
+- `workout_exercises` (id, workout_id, exercise_id, position, notes null = no note; this workout only, shown under "Last time" next time)
 - `sets` (id, workout_exercise_id, set_number, weight_lb, reps, rpe numeric 1–10 step 0.5 null, is_warmup, completed_at not null). A row exists only once a set is logged; no planned sets. Weight conventions: dumbbells = per dumbbell; bodyweight exercises = added load (0 = bodyweight only); no negative weights.
 - `body_weights` (id, user_id, measured_on date, weight_lb, unique (user_id, measured_on)) — user's BODY weight, separate from lifted weight. Logging again on the same date replaces that day's entry.
 - PRs are computed in `src/domain` from `sets`, not stored.
