@@ -17,7 +17,7 @@ import { SplitsScreen } from './SplitsScreen.tsx'
 import { isStandalone } from './standalone.ts'
 import type { ExistingWorkoutDates } from './ImportScreen.tsx'
 import { TodayScreen } from './TodayScreen.tsx'
-import { ClipboardIcon, ClockIcon, DumbbellIcon, PlusIcon, ScaleIcon } from './TabIcons.tsx'
+import { ClipboardIcon, ClockIcon, DumbbellIcon, PlusIcon, ScaleIcon, StopwatchIcon } from './TabIcons.tsx'
 import { useBodyWeights } from './useBodyWeights.ts'
 import { useExerciseLibrary } from './useExerciseLibrary.ts'
 import { useFinishedWorkouts } from './useFinishedWorkouts.ts'
@@ -81,6 +81,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
   const splits = useSplits(splitRepository)
   const finished = useFinishedWorkouts(workoutRepository)
   const workout = useWorkoutInProgress(workoutRepository, deviceClock)
+  const inProgress = workout.status === 'ready' && workout.workout !== null
   const history = useWorkoutHistory(workoutRepository)
   const bodyWeights = useBodyWeights(bodyWeightRepository)
   // The import's clash warning compares planned dates with the local start dates of finished workouts.
@@ -157,26 +158,31 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
         </section>
       </main>
       <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900 pb-[env(safe-area-inset-bottom)]">
-        {tabs.map(({ id, label, icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            aria-current={tab === id ? 'page' : undefined}
-            className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
-          >
-            {id === 'today' ? (
-              <span
-                className={`flex h-8 w-8 items-center justify-center rounded-full ${tab === id ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-600 text-white'}`}
-              >
-                {icon}
-              </span>
-            ) : (
-              <span className="flex h-8 items-center">{icon}</span>
-            )}
-            {label}
-          </button>
-        ))}
+        {tabs.map((t) => {
+          // Once a workout is under way the middle tab leads back to it instead of offering to start one.
+          const { id, label, icon } =
+            t.id === 'today' && inProgress ? { ...t, label: 'Workout', icon: <StopwatchIcon /> } : t
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
+            >
+              {id === 'today' ? (
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full ${tab === id ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-600 text-white'}`}
+                >
+                  {icon}
+                </span>
+              ) : (
+                <span className="flex h-8 items-center">{icon}</span>
+              )}
+              {label}
+            </button>
+          )
+        })}
       </nav>
     </div>
   )

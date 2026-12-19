@@ -66,3 +66,13 @@ export function ScaleIcon() {
     </Icon>
   )
 }
+
+/** A stopwatch: a workout is under way. */
+export function StopwatchIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M10 2.5h4M12 2.5v3.5M12 13.5V10M18.5 6.5l1.5-1.5" />
+    </Icon>
+  )
+}
