@@ -2,7 +2,7 @@
 // hold of HOLD_MS without moving picks the item up; moving first is a scroll and cancels the hold. While
 // an item is held, page scrolling is blocked and the scroll container auto-scrolls near its edges.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import { dropIndex, makeRoomShift } from './dragReorder.ts'
+import { dropIndex, makeRoomShift, type Span } from './dragReorder.ts'
 
 const HOLD_MS = 350
 /** Moving this far (px) before the hold completes means the user is scrolling. */
@@ -10,6 +10,8 @@ const SLOP_PX = 8
 /** Distance (px) from the scroll container's top and bottom where auto-scroll kicks in. */
 const EDGE_TOP_PX = 140
 const EDGE_BOTTOM_PX = 90
+/** How far (px) the held item's leading edge must cross a neighbour's edge to swap with it. */
+const SWAP_PX = 0
 
 type Drag = { from: number; to: number; offset: number; size: number }
 
@@ -63,7 +65,7 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
 
   function start(index: number, pointerId: number, startX: number, startY: number) {
     let lastY = startY
-    let measured: { middles: number[]; size: number; startContentY: number; scroller: HTMLElement } | null = null
+    let measured: { spans: Span[]; size: number; startContentY: number; scroller: HTMLElement } | null = null
     let current: Drag | null = null
     let frame = 0
     const timer = window.setTimeout(pickUp, HOLD_MS)
@@ -77,7 +79,7 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
       if (!draggedRect) return end(false)
       const gap = rects.length > 1 && rects[0] && rects[1] ? rects[1].top - rects[0].bottom : 0
       measured = {
-        middles: rects.map((rect) => rect.top + rect.height / 2 + scroller.scrollTop),
+        spans: rects.map((rect) => ({ top: rect.top + scroller.scrollTop, bottom: rect.bottom + scroller.scrollTop })),
         size: draggedRect.height + gap,
         startContentY: startY + scroller.scrollTop,
         scroller,
@@ -91,8 +93,7 @@ export function useDragReorder<T extends HTMLElement>(onMove: (from: number, to:
     function update() {
       if (!measured) return
       const offset = lastY + measured.scroller.scrollTop - measured.startContentY
-      const middle = (measured.middles[index] ?? 0) + offset
-      current = { from: index, to: dropIndex(measured.middles, index, middle), offset, size: measured.size }
+      current = { from: index, to: dropIndex(measured.spans, index, offset, SWAP_PX), offset, size: measured.size }
       setDrag(current)
     }
 
