@@ -40,9 +40,10 @@ function standaloneHeight(): CSSProperties | undefined {
 
 
 const tabs: { id: Tab; label: string }[] = [
-  { id: 'today', label: 'Today' },
   { id: 'history', label: 'History' },
   { id: 'exercises', label: 'Exercises' },
+  // In the middle, shown as a big plus: the place to start (or resume) a workout.
+  { id: 'today', label: 'Today' },
   { id: 'splits', label: 'Splits' },
   { id: 'body', label: 'Body' },
 ]
@@ -155,17 +156,36 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
         </section>
       </main>
       <nav className="flex shrink-0 border-t border-zinc-800 bg-zinc-900 pb-[env(safe-area-inset-bottom)]">
-        {tabs.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            aria-current={tab === id ? 'page' : undefined}
-            className={`h-12 flex-1 text-sm font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
-          >
-            {label}
-          </button>
-        ))}
+        {tabs.map(({ id, label }) =>
+          id === 'today' ? (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              aria-label={label}
+              className="flex h-12 flex-1 items-center justify-center"
+            >
+              <span
+                className={`flex h-10 w-10 items-center justify-center rounded-full ${tab === id ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-600 text-white'}`}
+              >
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+            </button>
+          ) : (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`h-12 flex-1 text-sm font-semibold ${tab === id ? 'text-emerald-400' : 'text-zinc-400'}`}
+            >
+              {label}
+            </button>
+          ),
+        )}
       </nav>
     </div>
   )
