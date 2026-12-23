@@ -1,4 +1,4 @@
-import type { SplitTargets } from '../domain/index.ts'
+import type { SplitTargets, WorkoutPlanItem } from '../domain/index.ts'
 
 /** One exercise on a split day, with its target sets × reps. */
 export type SplitDayExercise = {
@@ -38,6 +38,10 @@ export type SplitDayExerciseResult =
   | { ok: true; splitDayExercise: SplitDayExercise }
   | { ok: false; error: SplitWriteError }
 
+export type SplitDayExercisesResult =
+  | { ok: true; exercises: SplitDayExercise[] }
+  | { ok: false; error: SplitWriteError }
+
 export type SplitRepository = {
   /** The signed-in user's splits as trees: split days by position, their exercises by position. */
   list(): Promise<Split[]>
@@ -72,4 +76,11 @@ export type SplitRepository = {
    * exactly the split day's current exercises, otherwise nothing changes and the result is `invalid-input`.
    */
   reorderSplitDayExercises(splitDayId: string, splitDayExerciseIds: string[]): Promise<SplitWriteResult>
+  /**
+   * Makes the split day's exercises exactly the given (workout) exercises in that order, see
+   * `planSplitDayReplacement`. Returns the saved exercises by position. `invalid-input` for an empty list;
+   * `not-found` when the split day isn't the user's or an exercise can't be read. Not atomic: new exercises
+   * are saved before old ones are removed, so a failure never loses any, and running it again completes it.
+   */
+  replaceSplitDayExercises(splitDayId: string, exercises: readonly WorkoutPlanItem[]): Promise<SplitDayExercisesResult>
 }

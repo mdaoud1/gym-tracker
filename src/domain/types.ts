@@ -261,6 +261,23 @@ export type SplitTargets = {
   targetReps: number
 }
 
+/** An exercise on a split day, as compared with a workout. */
+export type SplitDayItem = SplitTargets & { id: string; exerciseId: string; position: number }
+
+/** A workout's exercise as a plan: its targets are null when it was added during or after the workout. */
+export type WorkoutPlanItem = { exerciseId: string; targetSets: number | null; targetReps: number | null }
+
+/** What replacing a split day's exercises with a workout's does. */
+export type SplitDayReplacement = {
+  /** The split day's exercises afterwards, in order; `id` is null for a new one. */
+  items: (SplitTargets & { id: string | null; exerciseId: string; position: number })[]
+  addedExerciseIds: string[]
+  /** The split day exercises (row ids) that go away. */
+  removedIds: string[]
+  /** False when the split day already has these exercises in this order. */
+  changed: boolean
+}
+
 export type SplitTargetField = 'targetSets' | 'targetReps'
 
 export type SplitTargetFailureReason = 'outOfRange' | 'notWholeNumber'

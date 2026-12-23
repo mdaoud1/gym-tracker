@@ -1,7 +1,9 @@
 import {
+  byPosition,
   DEFAULT_SPLIT_TARGETS,
   isExactReorder,
   nextPosition,
+  planSplitDayReplacement,
   validateSplitTargets,
   validName,
   type SplitTargets,
@@ -256,6 +258,40 @@ export function createSupabaseSplitRepository(client: GymSupabaseClient): SplitR
       const rows = splitDayExerciseIds.map((id, position) => ({ ...items.get(id)!, split_day_id: splitDayId, position }))
       const { error } = await client.from('split_day_exercises').upsert(rows, { onConflict: 'id' })
       return error ? { ok: false, error: 'unknown' } : { ok: true }
+    },
+
+    async replaceSplitDayExercises(splitDayId, exercises) {
+      if (exercises.length === 0) return { ok: false, error: 'invalid-input' }
+      if (!(await signedInUserId(client))) return { ok: false, error: 'not-signed-in' }
+
+      const day = await client
+        .from('split_days')
+        .select(`id, split_day_exercises (${EXERCISE_ITEM})`)
+        .eq('id', splitDayId)
+        .maybeSingle()
+      if (day.error) return { ok: false, error: notFoundOrUnknown(day.error, NOT_FOUND_CODES) }
+      if (!day.data) return { ok: false, error: 'not-found' }
+      const plan = planSplitDayReplacement(day.data.split_day_exercises.map(toSplitDayExercise), exercises)
+
+      // Kept rows are updated and new ones inserted in one request; a row without an id gets the column default.
+      const rows = plan.items.map(({ id, exerciseId, position, ...targets }) => ({
+        ...(id === null ? {} : { id }),
+        split_day_id: splitDayId,
+        exercise_id: exerciseId,
+        position,
+        ...toTargetColumns(targets),
+      }))
+      const written = await client
+        .from('split_day_exercises')
+        .upsert(rows, { onConflict: 'id', defaultToNull: false })
+        .select(EXERCISE_ITEM)
+      if (written.error) return { ok: false, error: notFoundOrUnknown(written.error, EXERCISE_NOT_FOUND_CODES) }
+
+      if (plan.removedIds.length > 0) {
+        const removed = await client.from('split_day_exercises').delete().in('id', plan.removedIds)
+        if (removed.error) return { ok: false, error: 'unknown' }
+      }
+      return { ok: true, exercises: written.data.map(toSplitDayExercise).sort(byPosition) }
     },
   }
 }

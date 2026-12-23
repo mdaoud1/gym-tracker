@@ -429,6 +429,27 @@ describe('SplitRepository', () => {
     expect((await exercisesOf(split.id, pull.id))?.map((e) => e.id)).toEqual([row.id])
   })
 
+  it("replaces a split day's exercises with a workout's, keeping rows and targets already there", async () => {
+    const split = await createSplit('Contract test: replace exercises')
+    const push = await addSplitDay(split.id, 'Push')
+    const benchId = await createCustomExercise('Contract test: replace bench')
+    const flyId = await createCustomExercise('Contract test: replace fly')
+    const bench = await addExercise(push.id, benchId)
+    await addExercise(push.id, flyId)
+    const plan = (exerciseId: string) => ({ exerciseId, targetSets: null, targetReps: null })
+
+    const foreign = await bRepo.replaceSplitDayExercises(push.id, [plan(SEEDED_SQUAT_ID)])
+    const empty = await aRepo.replaceSplitDayExercises(push.id, [])
+    const result = await aRepo.replaceSplitDayExercises(push.id, [plan(SEEDED_SQUAT_ID), plan(benchId)])
+
+    expect(foreign).toEqual({ ok: false, error: 'not-found' })
+    expect(empty).toEqual({ ok: false, error: 'invalid-input' })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.exercises.map((e) => e.exerciseId)).toEqual([SEEDED_SQUAT_ID, benchId])
+    expect(result.exercises[1]).toEqual({ ...bench, position: 1 })
+    expect(await exercisesOf(split.id, push.id)).toEqual(result.exercises)
+  })
+
   it('keeps an archived custom exercise on a split day, listed with its archived flag', async () => {
     const split = await createSplit('Contract test: archived on day')
     const arms = await addSplitDay(split.id, 'Arms')

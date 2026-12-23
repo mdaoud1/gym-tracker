@@ -140,6 +140,7 @@ export function AppShell({ session, auth }: { session: AuthSession; auth: AuthRe
           <HistoryScreen
             history={history}
             library={library}
+            splits={splits}
             onWorkoutDeleted={() => {
               // Today's next split day follows the last finished workout, which may have been this one.
               if (finished.status === 'error') finished.retry()

@@ -11,6 +11,8 @@ import { NotSavedMarker, RejectionAlert, UnsavedBanner } from './saveStatus.tsx'
 import { useExerciseHistory } from './useExerciseHistory.ts'
 import { useWorkoutSession } from './useWorkoutSession.ts'
 import { WorkoutExerciseCard, type ExerciseHistoryLines } from './WorkoutExerciseCard.tsx'
+import { SaveToSplitDay } from './SaveToSplitDay.tsx'
+import type { SplitsState } from './useSplits.ts'
 import { TimerHeader } from './TimerHeader.tsx'
 import { useDragReorder } from './useDragReorder.ts'
 import type { SetDraft } from './setDraft.ts'
@@ -33,6 +35,7 @@ export function WorkoutScreen({
   workout: loaded,
   repository,
   library,
+  splits,
   onDiscarded,
   onFinished,
   onDeleted,
@@ -40,6 +43,8 @@ export function WorkoutScreen({
   workout: Workout
   repository: WorkoutRepository
   library: ExerciseLibrary
+  /** For saving this workout's exercises to its split day. */
+  splits: SplitsState
   /** Called once the in-progress workout is discarded (or found gone); omitted for a finished workout. */
   onDiscarded?: () => void
   /** Called once the workout is finished and saved. */
@@ -168,6 +173,7 @@ export function WorkoutScreen({
         targetName={workout.splitDayName ?? 'workout'}
         onAdd={(exercise) => setExpandedId(session.addExercise(exercise))}
       />
+      <SaveToSplitDay workout={workout} splits={splits} />
       <NotesField
         notes={workout.notes}
         onSave={session.saveNotes}

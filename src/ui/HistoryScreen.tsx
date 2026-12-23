@@ -5,6 +5,7 @@ import { EmptyState } from './EmptyState.tsx'
 import { LoadError } from './LoadError.tsx'
 import { Loading } from './Loading.tsx'
 import type { ExerciseLibrary } from './useExerciseLibrary.ts'
+import type { SplitsState } from './useSplits.ts'
 import type { WorkoutHistory } from './useWorkoutHistory.ts'
 import { WorkoutScreen } from './WorkoutScreen.tsx'
 
@@ -12,10 +13,12 @@ import { WorkoutScreen } from './WorkoutScreen.tsx'
 export function HistoryScreen({
   history,
   library,
+  splits,
   onWorkoutDeleted,
 }: {
   history: WorkoutHistory
   library: ExerciseLibrary
+  splits: SplitsState
   /** A finished workout was deleted from History. */
   onWorkoutDeleted: () => void
 }) {
@@ -56,6 +59,7 @@ export function HistoryScreen({
           workout={open.workout}
           repository={workoutRepository}
           library={library}
+          splits={splits}
           onDeleted={() => {
             back()
             onWorkoutDeleted()

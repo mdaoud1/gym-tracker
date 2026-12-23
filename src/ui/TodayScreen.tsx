@@ -126,6 +126,7 @@ function TodayHome({
           workout={workout.workout}
           repository={workoutRepository}
           library={library}
+          splits={splits}
           onDiscarded={workout.discarded}
           onFinished={() => {
             workout.finished()

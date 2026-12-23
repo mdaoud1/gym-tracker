@@ -66,6 +66,8 @@ export type {
   TargetStepDirection,
 } from './types.ts'
 export { DEFAULT_SPLIT_TARGETS, stepTarget, validateSplitTargets } from './splitTargets.ts'
+export type { SplitDayItem, SplitDayReplacement, WorkoutPlanItem } from './types.ts'
+export { planSplitDayReplacement } from './splitDayReplacement.ts'
 export { duplicateName, validName } from './names.ts'
 export { byName, byPosition, isExactReorder, moveItem, nextPosition } from './positions.ts'
 export type {

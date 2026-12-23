@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Split, SplitDay, SplitDayExercise, SplitRepository, SplitWriteError } from '../data/index.ts'
-import { byName, byPosition, moveItem, validName, type SplitTargets } from '../domain/index.ts'
+import { byName, byPosition, moveItem, validName, type SplitTargets, type WorkoutPlanItem } from '../domain/index.ts'
 import { restoreRemoved, restoreRemovedSplit, undoActive, undoFields, undoMove } from './splitRollbacks.ts'
 
 /** What a split change returns to the screen: ok, or why it failed (the change has been undone). */
@@ -31,6 +31,12 @@ export type SplitActions = {
     splitDayId: string,
     splitDayExerciseId: string,
     offset: number,
+  ): Promise<SplitChangeResult>
+  /** Replaces a split day's exercises with a workout's, in the workout's order. Shows once saved. */
+  replaceSplitDayExercises(
+    splitId: string,
+    splitDayId: string,
+    exercises: readonly WorkoutPlanItem[],
   ): Promise<SplitChangeResult>
 }
 
@@ -224,6 +230,14 @@ export function useSplits(repository: SplitRepository): SplitsState {
           else updateExercises(splitId, splitDayId, (items) => undoMove(items, order, previous) ?? items)
         }
         return result
+      },
+
+      async replaceSplitDayExercises(splitId, splitDayId, exercises) {
+        const result = await attempt(() => repository.replaceSplitDayExercises(splitDayId, exercises))
+        if (result.ok) updateExercises(splitId, splitDayId, () => result.exercises)
+        // A failure may have saved part of it: show what the split day has now.
+        else reload()
+        return result.ok ? { ok: true } : result
       },
     }
   }, [repository, update, updateDays, updateExercises, reload])

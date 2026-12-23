@@ -47,6 +47,7 @@ export type {
   SplitDay,
   SplitDayExercise,
   SplitDayExerciseResult,
+  SplitDayExercisesResult,
   SplitDayResult,
   SplitRepository,
   SplitResult,
